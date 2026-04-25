@@ -1,0 +1,18 @@
+{
+  "name": "term-browser",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "bin": {
+    "term-browser": "bin/term-browser"
+  },
+  "scripts": {
+    "check": "node --check bin/term-browser && find src test -name '*.js' -print0 | xargs -0 -n1 node --check",
+    "test": "npm run check && node --test"
+  },
+  "dependencies": {
+    "playwright-core": "^1.57.0",
+    "pngjs": "^7.0.0"
+  },
+  "devDependencies": {}
+}

@@ -1,0 +1,4 @@
+node_modules/
+.term-browser/
+.playwright-cli/
+.codex

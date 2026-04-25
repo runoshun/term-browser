@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>term-browser demo</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      background: #101319;
+      color: #eef2f8;
+    }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      background:
+        radial-gradient(circle at 12% 10%, rgba(99, 179, 237, 0.26), transparent 30rem),
+        radial-gradient(circle at 82% 18%, rgba(246, 173, 85, 0.2), transparent 26rem),
+        linear-gradient(135deg, #101319 0%, #18202b 52%, #151414 100%);
+    }
+
+    main {
+      box-sizing: border-box;
+      min-height: 100vh;
+      padding: clamp(24px, 5vw, 72px);
+      display: grid;
+      grid-template-rows: auto 1fr auto;
+      gap: clamp(20px, 4vw, 48px);
+    }
+
+    h1 {
+      margin: 0;
+      font-size: clamp(40px, 8vw, 116px);
+      line-height: 0.92;
+      letter-spacing: 0;
+      max-width: 11ch;
+    }
+
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 16px;
+      align-self: end;
+    }
+
+    section {
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      border-radius: 8px;
+      padding: 18px;
+      background: rgba(16, 19, 25, 0.62);
+      box-shadow: 0 18px 70px rgba(0, 0, 0, 0.24);
+    }
+
+    h2 {
+      margin: 0 0 10px;
+      font-size: 15px;
+      letter-spacing: 0;
+      color: #9fd3ff;
+    }
+
+    p {
+      margin: 0;
+      color: #cbd5e1;
+      line-height: 1.5;
+    }
+
+    footer {
+      color: #fbd38d;
+      font-variant-numeric: tabular-nums;
+    }
+
+    @media (max-width: 720px) {
+      .grid {
+        grid-template-columns: 1fr;
+      }
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Browser frames in your terminal.</h1>
+    <div class="grid">
+      <section>
+        <h2>Viewport</h2>
+        <p>The CLI maps terminal columns and rows into a Playwright viewport before each screenshot.</p>
+      </section>
+      <section>
+        <h2>Refresh</h2>
+        <p>The page is captured at a slow interval, which keeps the model closer to a dashboard than video playback.</p>
+      </section>
+      <section>
+        <h2>Renderer</h2>
+        <p>Node emits terminal output directly with kitty, iTerm2, or ANSI truecolor block renderers.</p>
+      </section>
+    </div>
+    <footer id="clock">waiting...</footer>
+  </main>
+  <script>
+    const clock = document.querySelector("#clock");
+    setInterval(() => {
+      clock.textContent = `demo clock ${new Date().toLocaleTimeString()}`;
+    }, 1000);
+  </script>
+</body>
+</html>
