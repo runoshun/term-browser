@@ -30,7 +30,6 @@ test('parseArgs handles smoke options', () => {
   const options = parseArgs(['examples/demo.html', '--once', '--no-display', '--cols', '80', '--rows', '24']);
   assert.equal(options.target, 'examples/demo.html');
   assert.equal(options.frames, 1);
-  assert.equal(options.backend, 'direct');
   assert.equal(options.display, false);
   assert.equal(options.cols, 80);
   assert.equal(options.rows, 24);
@@ -44,29 +43,10 @@ test('parseArgs handles scroll amounts', () => {
   assert.equal(options.keyScrollPixels, 360);
 });
 
-test('parseArgs can opt into direct backend', () => {
-  const options = parseArgs(['https://example.com', '--backend', 'direct']);
-  assert.equal(options.backend, 'direct');
-});
-
-test('parseArgs handles playwright-cli backend options', () => {
-  const options = parseArgs([
-    'https://example.com',
-    '--backend',
-    'playwright-cli',
-    '--session',
-    'tb',
-    '--playwright-browser',
-    'chromium',
-    '--playwright-cli',
-    '/tmp/playwright-cli',
-    '--close-playwright-session'
-  ]);
-  assert.equal(options.backend, 'playwright-cli');
-  assert.equal(options.playwrightSession, 'tb');
-  assert.equal(options.playwrightBrowser, 'chromium');
-  assert.equal(options.playwrightCli, '/tmp/playwright-cli');
-  assert.equal(options.closePlaywrightSession, true);
+test('parseArgs handles control session options', () => {
+  const options = parseArgs(['https://example.com', '--session', 'tb', '--control-socket', '/tmp/tb.sock']);
+  assert.equal(options.sessionName, 'tb');
+  assert.equal(options.controlSocket, '/tmp/tb.sock');
 });
 
 test('parseCommandArgs handles quoted command arguments', () => {

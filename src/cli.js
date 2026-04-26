@@ -72,7 +72,7 @@ export async function runCli(argv) {
 
   const renderer = createRenderer(rendererName);
   const rendererState = renderer.name === 'kitty' ? { placementId: 1 } : {};
-  const runtime = await createBrowserRuntime(options);
+  const runtime = await createBrowserRuntime();
   const terminal = new TerminalSession({
     altScreen: options.altScreen,
     clearEachFrame: options.clearEachFrame,
@@ -597,7 +597,7 @@ export async function runCli(argv) {
     await runtime.navigate(options.target);
     controlServer = await createControlServer({
       onCommand: enqueueControlCommand,
-      sessionName: options.playwrightSession,
+      sessionName: options.sessionName,
       socketPath: options.controlSocket
     });
     terminal.start();

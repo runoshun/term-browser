@@ -123,7 +123,7 @@ export function parseControlArgs(argv) {
     commandArgs: [],
     help: false,
     json: false,
-    sessionName: process.env.PLAYWRIGHT_CLI_SESSION || 'term-browser',
+    sessionName: process.env.TERM_BROWSER_SESSION || 'term-browser',
     socketPath: '',
     timeoutMs: 5000
   };

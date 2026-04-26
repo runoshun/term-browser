@@ -16,11 +16,9 @@ bin/term-browser examples/demo.html --renderer block
   `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH` and `CHROME_PATH`, then
   `~/.cache/ms-playwright`, then common system commands.
 
-The default runtime uses direct `playwright-core` for faster screenshots. It
-exposes a small `playwright-cli`-style command subset through external
-`term-browser cmd` control and the interactive `:` prompt. Use
-`--backend playwright-cli` only when a real named `playwright-cli` session is
-needed. The CLI does not call `timg`.
+The runtime uses direct `playwright-core` for fast screenshots. It exposes a
+small browser-control command subset through external `term-browser cmd`
+control and the interactive `:` prompt. The CLI does not call `timg`.
 
 ## Usage
 
@@ -43,15 +41,9 @@ Useful flags:
 - `--renderer auto|kitty|iterm2|block|sixel`: choose output renderer. `auto`
   detects kitty/ghostty, including the current tmux client when possible.
   `sixel` is intentionally unsupported and returns a clear error.
-- `--backend direct|playwright-cli`: use direct Node Playwright, or drive a
-  named `playwright-cli` session.
-- `--session tb`: session name for external `term-browser cmd` control. The
-  `playwright-cli` backend uses the same name.
+- `--session tb`: session name for external `term-browser cmd` control.
 - `--control-socket /tmp/tb.sock`: override the Unix domain socket used by
   external `term-browser cmd` control.
-- `--playwright-browser chromium`: browser passed to `playwright-cli open`.
-- `--close-playwright-session`: close the shared `playwright-cli` session when
-  term-browser exits. By default the session is left running for external tools.
 - `--alt-screen` / `--no-alt-screen`: control alternate-screen rendering.
 - `--clear-each-frame`: clear the screen before every frame.
 - `--no-console`: disable keyboard controls.
@@ -120,8 +112,7 @@ bin/term-browser cmd --session tb --json eval "() => location.href"
 bin/term-browser cmd --session tb quit
 ```
 
-The same commands are also available through the interactive `:` prompt. They
-intentionally resemble common `playwright-cli` operations:
+The same commands are also available through the interactive `:` prompt:
 
 ```text
 :snapshot [target] [--depth N] [--boxes]
@@ -145,13 +136,6 @@ Playwright `page` object as its argument.
 By default the control socket is derived from the session name under the user's
 runtime/tmp directory. Use `--control-socket` on both the browser process and
 `cmd` process if a fixed path is needed.
-
-If an external process must operate the browser with the actual
-`playwright-cli`, opt into the slower backend:
-
-```bash
-bin/term-browser https://example.com --backend playwright-cli --session tb
-```
 
 ## Renderer Support
 
