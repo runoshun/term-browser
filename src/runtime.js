@@ -5,26 +5,129 @@ import path from 'node:path';
 import { chromium } from 'playwright-core';
 import { createLocalServer, isLocalFile } from './server.js';
 
-export async function createBrowserRuntime() {
+/**
+ * @typedef {object} BrowserRuntimeOptions
+ * @property {number} [deviceScaleFactor=1] Device scale factor for the Playwright context.
+ *
+ * @typedef {object} BrowserRuntimeConfig
+ * @property {string} browserPath Chromium/Chrome executable path.
+ * @property {string} cwd Directory used to resolve local file addresses.
+ * @property {number} [deviceScaleFactor=1] Device scale factor for the Playwright context.
+ *
+ * @typedef {object} LocalServerResponse
+ * @property {string} origin Local HTTP origin used to serve a file directory.
+ * @property {() => Promise<void>} close Stops the local HTTP server.
+ *
+ * @typedef {object} ResolvedAddress
+ * @property {string} url URL that Playwright can navigate to.
+ * @property {LocalServerResponse|undefined} server Local server opened for a file address, if any.
+ *
+ * @typedef {object} SnapshotOptions
+ * @property {string} [target=''] Snapshot root as a snapshot ref or selector.
+ * @property {number|undefined} [depth] Maximum DOM depth to visit.
+ * @property {boolean} [boxes=false] Include element bounding boxes in the snapshot text.
+ *
+ * @typedef {object} SnapshotEvaluationOptions
+ * @property {string} target Resolved snapshot root selector.
+ * @property {number|undefined} depth Maximum DOM depth to visit.
+ * @property {boolean} boxes Include element bounding boxes in the snapshot text.
+ *
+ * @typedef {object} SnapshotRef
+ * @property {string} ref Snapshot reference emitted in text, such as "e1".
+ * @property {string} selector Selector used to resolve the reference later.
+ *
+ * @typedef {object} SnapshotResult
+ * @property {SnapshotRef[]} refs Element references collected during snapshot creation.
+ * @property {string} text Rendered snapshot text.
+ *
+ * @typedef {string} TargetInput Snapshot ref, selector, or coordinate target.
+ * @typedef {string} PointTargetInput Coordinate target in "x,y" or "x y" form.
+ *
+ * @typedef {object} PointTarget
+ * @property {number} x Viewport x coordinate in CSS pixels.
+ * @property {number} y Viewport y coordinate in CSS pixels.
+ *
+ * @typedef {object} FillOptions
+ * @property {boolean} [submit=false] Press Enter after filling the target.
+ *
+ * @typedef {'left'|'right'|'middle'} MouseButton
+ * @typedef {'top'|'bottom'} ScrollPosition
+ *
+ * @typedef {object} BrowserRuntimePublicApi
+ * @property {() => Promise<void>} start
+ * @property {(address: string) => Promise<void>} navigate
+ * @property {(width: number, height: number) => Promise<void>} resize
+ * @property {() => Promise<Buffer>} screenshot
+ * @property {() => Promise<boolean>} isLoading
+ * @property {(delta: number) => Promise<number>} zoomBy
+ * @property {() => Promise<number>} resetZoom
+ * @property {(value: number) => Promise<number>} setZoom
+ * @property {(deltaY: number) => Promise<void>} scroll
+ * @property {(deltaX: number, deltaY: number) => Promise<void>} scrollBy
+ * @property {(position: ScrollPosition) => Promise<void>} scrollTo
+ * @property {(x: number, y: number) => Promise<void>} click
+ * @property {(target: TargetInput, button?: MouseButton) => Promise<void>} clickTarget
+ * @property {(target: TargetInput, button?: MouseButton) => Promise<void>} dblclickTarget
+ * @property {(target: TargetInput) => Promise<void>} hoverTarget
+ * @property {(target: TargetInput, text: string, options?: FillOptions) => Promise<void>} fillTarget
+ * @property {(text: string) => Promise<void>} typeText
+ * @property {(key: string) => Promise<void>} press
+ * @property {(target: TargetInput) => Promise<void>} checkTarget
+ * @property {(target: TargetInput) => Promise<void>} uncheckTarget
+ * @property {(target: TargetInput, value: string|string[]) => Promise<void>} selectTarget
+ * @property {(expression: string, target?: TargetInput) => Promise<unknown>} evaluateTarget
+ * @property {(source: string) => Promise<unknown>} runCode
+ * @property {(options?: SnapshotOptions) => Promise<string>} snapshot
+ * @property {(target: TargetInput) => string} resolveTarget
+ * @property {() => Promise<void>} reload
+ * @property {() => Promise<void>} back
+ * @property {() => Promise<void>} forward
+ * @property {(expression: string) => Promise<unknown>} evaluate
+ * @property {() => string} currentUrl
+ * @property {() => Promise<void>} close
+ */
+
+/**
+ * @param {BrowserRuntimeOptions} [options]
+ * @returns {Promise<BrowserRuntimePublicApi>}
+ */
+export async function createBrowserRuntime(options = {}) {
   const browserPath = findChromiumExecutable();
   if (!browserPath) {
     throw new Error('no Chromium/Chrome executable found. Install Playwright browsers or set CHROME_PATH.');
   }
 
-  return new BrowserRuntime({ browserPath, cwd: process.cwd() });
+  return new BrowserRuntime({ browserPath, cwd: process.cwd(), deviceScaleFactor: options.deviceScaleFactor || 1 });
 }
 
 class BrowserRuntime {
-  constructor({ browserPath, cwd }) {
+  /**
+   * @param {BrowserRuntimeConfig} config
+   */
+  constructor({ browserPath, cwd, deviceScaleFactor = 1 }) {
+    /** @type {string} */
     this.browserPath = browserPath;
+    /** @type {string} */
     this.cwd = cwd;
+    /** @type {number} */
+    this.deviceScaleFactor = deviceScaleFactor;
+    /** @type {import('playwright-core').Browser|undefined} */
     this.browser = undefined;
+    /** @type {import('playwright-core').BrowserContext|undefined} */
     this.context = undefined;
+    /** @type {import('playwright-core').Page|undefined} */
     this.page = undefined;
+    /** @type {LocalServerResponse|undefined} */
     this.localServer = undefined;
+    /** @type {Map<string, string>} */
     this.snapshotRefs = new Map();
+    /** @type {number} */
+    this.zoom = 1;
   }
 
+  /**
+   * @returns {Promise<void>}
+   */
   async start() {
     try {
       this.browser = await chromium.launch({
@@ -39,15 +142,22 @@ class BrowserRuntime {
         `Original error: ${summarizeError(error)}`
       ].join('\n'), { cause: error });
     }
-    this.context = await this.browser.newContext();
+    this.context = await this.browser.newContext({
+      deviceScaleFactor: this.deviceScaleFactor
+    });
     this.page = await this.context.newPage();
   }
 
+  /**
+   * @param {string} address
+   * @returns {Promise<void>}
+   */
   async navigate(address) {
     const resolved = await resolveAddress(address, this.cwd);
     const previousServer = this.localServer;
     try {
       await this.page.goto(resolved.url, { waitUntil: 'domcontentloaded', timeout: 30000 });
+      await this.applyZoom();
       this.localServer = resolved.server;
       await previousServer?.close();
     } catch (error) {
@@ -56,19 +166,83 @@ class BrowserRuntime {
     }
   }
 
+  /**
+   * @param {number} width
+   * @param {number} height
+   * @returns {Promise<void>}
+   */
   async resize(width, height) {
     await this.page.setViewportSize({ width, height });
   }
 
+  /**
+   * @returns {Promise<Buffer>}
+   */
   async screenshot() {
     await this.waitForRenderReady();
     return await this.page.screenshot({ type: 'png', animations: 'disabled' });
   }
 
+  /**
+   * @returns {Promise<boolean>}
+   */
+  async isLoading() {
+    try {
+      return await this.page.evaluate(() => document.readyState !== 'complete');
+    } catch {
+      return true;
+    }
+  }
+
+  /**
+   * @param {number} delta
+   * @returns {Promise<number>}
+   */
+  async zoomBy(delta) {
+    return await this.setZoom(this.zoom + delta);
+  }
+
+  /**
+   * @returns {Promise<number>}
+   */
+  async resetZoom() {
+    return await this.setZoom(1);
+  }
+
+  /**
+   * @param {number} value
+   * @returns {Promise<number>}
+   */
+  async setZoom(value) {
+    this.zoom = clampZoom(value);
+    await this.applyZoom();
+    await this.waitForRenderReady();
+    return this.zoom;
+  }
+
+  /**
+   * @returns {Promise<void>}
+   */
+  async applyZoom() {
+    await this.page.evaluate((zoom) => {
+      const root = document.documentElement;
+      root.style.zoom = zoom === 1 ? '' : String(zoom);
+    }, this.zoom);
+  }
+
+  /**
+   * @param {number} deltaY
+   * @returns {Promise<void>}
+   */
   async scroll(deltaY) {
     await this.scrollBy(0, deltaY);
   }
 
+  /**
+   * @param {number} deltaX
+   * @param {number} deltaY
+   * @returns {Promise<void>}
+   */
   async scrollBy(deltaX, deltaY) {
     await this.page.evaluate(({ x, y }) => {
       const scroller = document.scrollingElement || document.documentElement;
@@ -78,6 +252,10 @@ class BrowserRuntime {
     await this.waitForScrollStable();
   }
 
+  /**
+   * @param {ScrollPosition} position
+   * @returns {Promise<void>}
+   */
   async scrollTo(position) {
     await this.page.evaluate((target) => {
       const scroller = document.scrollingElement || document.documentElement;
@@ -90,11 +268,21 @@ class BrowserRuntime {
     await this.waitForScrollStable();
   }
 
+  /**
+   * @param {number} x
+   * @param {number} y
+   * @returns {Promise<void>}
+   */
   async click(x, y) {
     await this.page.mouse.click(x, y);
     await this.waitForRenderReady();
   }
 
+  /**
+   * @param {TargetInput} target
+   * @param {MouseButton} [button]
+   * @returns {Promise<void>}
+   */
   async clickTarget(target, button = 'left') {
     const point = parsePointTarget(target);
     if (point) {
@@ -105,6 +293,11 @@ class BrowserRuntime {
     await this.waitForRenderReady();
   }
 
+  /**
+   * @param {TargetInput} target
+   * @param {MouseButton} [button]
+   * @returns {Promise<void>}
+   */
   async dblclickTarget(target, button = 'left') {
     const point = parsePointTarget(target);
     if (point) {
@@ -115,6 +308,10 @@ class BrowserRuntime {
     await this.waitForRenderReady();
   }
 
+  /**
+   * @param {TargetInput} target
+   * @returns {Promise<void>}
+   */
   async hoverTarget(target) {
     const point = parsePointTarget(target);
     if (point) {
@@ -124,6 +321,12 @@ class BrowserRuntime {
     }
   }
 
+  /**
+   * @param {TargetInput} target
+   * @param {string} text
+   * @param {FillOptions} [options]
+   * @returns {Promise<void>}
+   */
   async fillTarget(target, text, { submit = false } = {}) {
     await this.page.locator(this.resolveTarget(target)).fill(text);
     if (submit) {
@@ -132,31 +335,57 @@ class BrowserRuntime {
     await this.waitForRenderReady();
   }
 
+  /**
+   * @param {string} text
+   * @returns {Promise<void>}
+   */
   async typeText(text) {
     await this.page.keyboard.type(text);
     await this.waitForRenderReady();
   }
 
+  /**
+   * @param {string} key
+   * @returns {Promise<void>}
+   */
   async press(key) {
     await this.page.keyboard.press(key);
     await this.waitForRenderReady();
   }
 
+  /**
+   * @param {TargetInput} target
+   * @returns {Promise<void>}
+   */
   async checkTarget(target) {
     await this.page.locator(this.resolveTarget(target)).check();
     await this.waitForRenderReady();
   }
 
+  /**
+   * @param {TargetInput} target
+   * @returns {Promise<void>}
+   */
   async uncheckTarget(target) {
     await this.page.locator(this.resolveTarget(target)).uncheck();
     await this.waitForRenderReady();
   }
 
+  /**
+   * @param {TargetInput} target
+   * @param {string|string[]} value
+   * @returns {Promise<void>}
+   */
   async selectTarget(target, value) {
     await this.page.locator(this.resolveTarget(target)).selectOption(value);
     await this.waitForRenderReady();
   }
 
+  /**
+   * @param {string} expression
+   * @param {TargetInput} [target]
+   * @returns {Promise<unknown>}
+   */
   async evaluateTarget(expression, target = '') {
     if (!target) return await this.evaluate(expression);
     return await withTimeout(
@@ -169,6 +398,10 @@ class BrowserRuntime {
     );
   }
 
+  /**
+   * @param {string} source
+   * @returns {Promise<unknown>}
+   */
   async runCode(source) {
     const code = source.trim();
     if (!code) throw new Error('run-code needs JavaScript source');
@@ -179,6 +412,10 @@ class BrowserRuntime {
     return await withTimeout(Promise.resolve(fn(this.page)), 10000, 'run-code timed out after 10000ms');
   }
 
+  /**
+   * @param {SnapshotOptions} [options]
+   * @returns {Promise<string>}
+   */
   async snapshot({ target = '', depth = undefined, boxes = false } = {}) {
     const resolvedTarget = target ? this.resolveTarget(target) : '';
     const result = await this.page.evaluate(createSnapshot, {
@@ -190,24 +427,41 @@ class BrowserRuntime {
     return result.text;
   }
 
+  /**
+   * @param {TargetInput} target
+   * @returns {string}
+   */
   resolveTarget(target) {
     const trimmed = target.trim();
     if (!trimmed) throw new Error('target is empty');
     return this.snapshotRefs.get(trimmed) || trimmed;
   }
 
+  /**
+   * @returns {Promise<void>}
+   */
   async reload() {
     await this.page.reload({ waitUntil: 'domcontentloaded', timeout: 30000 });
   }
 
+  /**
+   * @returns {Promise<void>}
+   */
   async back() {
     await this.page.goBack({ waitUntil: 'domcontentloaded', timeout: 30000 }).catch(() => null);
   }
 
+  /**
+   * @returns {Promise<void>}
+   */
   async forward() {
     await this.page.goForward({ waitUntil: 'domcontentloaded', timeout: 30000 }).catch(() => null);
   }
 
+  /**
+   * @param {string} expression
+   * @returns {Promise<unknown>}
+   */
   async evaluate(expression) {
     return await withTimeout(
       this.page.evaluate(async (source) => {
@@ -219,16 +473,25 @@ class BrowserRuntime {
     );
   }
 
+  /**
+   * @returns {string}
+   */
   currentUrl() {
     return this.page?.url() || '';
   }
 
+  /**
+   * @returns {Promise<void>}
+   */
   async waitForRenderReady() {
     await this.page.evaluate(() => new Promise((resolve) => {
       requestAnimationFrame(() => requestAnimationFrame(resolve));
     }));
   }
 
+  /**
+   * @returns {Promise<void>}
+   */
   async waitForScrollStable() {
     await this.page.evaluate(() => new Promise((resolve) => {
       const position = () => {
@@ -253,6 +516,9 @@ class BrowserRuntime {
     }));
   }
 
+  /**
+   * @returns {Promise<void>}
+   */
   async close() {
     const cleanup = [
       this.localServer?.close(),
@@ -263,6 +529,10 @@ class BrowserRuntime {
   }
 }
 
+/**
+ * @param {PointTargetInput} target
+ * @returns {PointTarget|undefined}
+ */
 function parsePointTarget(target) {
   const match = String(target).trim().match(/^(-?\d+(?:\.\d+)?)(?:,|\s+)(-?\d+(?:\.\d+)?)$/);
   if (!match) return undefined;
@@ -272,6 +542,10 @@ function parsePointTarget(target) {
   };
 }
 
+/**
+ * @param {SnapshotEvaluationOptions} options
+ * @returns {SnapshotResult}
+ */
 function createSnapshot({ target, depth, boxes }) {
   const root = target ? document.querySelector(target) : document.body || document.documentElement;
   if (!root) {
@@ -410,6 +684,11 @@ function createSnapshot({ target, depth, boxes }) {
   };
 }
 
+/**
+ * @param {string} input
+ * @param {string} cwd
+ * @returns {Promise<ResolvedAddress>}
+ */
 async function resolveAddress(input, cwd) {
   const trimmed = input.trim();
   if (!trimmed) {
@@ -439,6 +718,9 @@ async function resolveAddress(input, cwd) {
   return { server: undefined, url: `https://${trimmed}` };
 }
 
+/**
+ * @returns {string}
+ */
 function findChromiumExecutable() {
   const explicit = [
     process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH,
@@ -466,6 +748,9 @@ function findChromiumExecutable() {
   return '';
 }
 
+/**
+ * @returns {string[]}
+ */
 function playwrightCacheCandidates() {
   const roots = [
     process.env.PLAYWRIGHT_BROWSERS_PATH,
@@ -485,12 +770,21 @@ function playwrightCacheCandidates() {
   return candidates.sort(versionSort).reverse();
 }
 
+/**
+ * @param {string} left
+ * @param {string} right
+ * @returns {number}
+ */
 function versionSort(left, right) {
   const a = Number(left.match(/chromium-(\d+)/)?.[1] || 0);
   const b = Number(right.match(/chromium-(\d+)/)?.[1] || 0);
   return a - b;
 }
 
+/**
+ * @param {string} candidate
+ * @returns {boolean}
+ */
 function isExecutable(candidate) {
   try {
     accessSync(candidate, constants.X_OK);
@@ -500,6 +794,21 @@ function isExecutable(candidate) {
   }
 }
 
+/**
+ * @param {number} value
+ * @returns {number}
+ */
+function clampZoom(value) {
+  return Math.min(3, Math.max(0.25, Math.round(value * 100) / 100));
+}
+
+/**
+ * @template T
+ * @param {Promise<T>} promise
+ * @param {number} timeoutMs
+ * @param {string} message
+ * @returns {Promise<T>}
+ */
 function withTimeout(promise, timeoutMs, message) {
   let timer;
   const timeout = new Promise((_, reject) => {
@@ -508,6 +817,10 @@ function withTimeout(promise, timeoutMs, message) {
   return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
 }
 
+/**
+ * @param {unknown} error
+ * @returns {string}
+ */
 function summarizeError(error) {
   const message = error instanceof Error ? error.message : String(error);
   const lines = message

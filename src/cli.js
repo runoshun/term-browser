@@ -13,8 +13,172 @@ import { parseArgs, usage } from './options.js';
 import { createRenderer, renderers } from './renderers/index.js';
 import { TerminalSession } from './terminal.js';
 
-const FOOTER_MESSAGE_TTL_MS = 2500;
+/**
+ * @typedef {'auto' | 'kitty' | 'iterm2' | 'block' | 'sixel'} RendererOption
+ * @typedef {'kitty' | 'iterm2' | 'block'} RendererName
+ * @typedef {'none' | 'tmux'} KittyPassthrough
+ * @typedef {'top' | 'bottom'} ScrollPosition
+ * @typedef {'back' | 'forward' | 'address' | ''} HeaderAction
+ *
+ * @typedef {object} CellOption
+ * @property {'auto' | 'fixed'} mode
+ * @property {number} width
+ * @property {number} height
+ *
+ * @typedef {object} CliOptions
+ * @property {boolean | 'auto'} altScreen
+ * @property {CellOption} cell
+ * @property {boolean} clearEachFrame
+ * @property {boolean | 'auto'} console
+ * @property {string} controlSocket
+ * @property {number | undefined} cols
+ * @property {number} deviceScaleFactor
+ * @property {boolean} display
+ * @property {number} frames
+ * @property {boolean} help
+ * @property {number} intervalMs
+ * @property {number} keyScrollPixels
+ * @property {RendererOption} renderer
+ * @property {number} reservedRows
+ * @property {number | undefined} rows
+ * @property {string} sessionName
+ * @property {string} target
+ * @property {number} wheelScrollPixels
+ *
+ * @typedef {object} TerminalLayout
+ * @property {number} cellHeight
+ * @property {number} cellPixelRatio
+ * @property {number} cellWidth
+ * @property {number} cols
+ * @property {number} footerRows
+ * @property {number} headerRows
+ * @property {number} imageTop
+ * @property {number} imageRows
+ * @property {number} rows
+ * @property {number} viewportHeight
+ * @property {number} viewportWidth
+ *
+ * @typedef {object} AddressEdit
+ * @property {number} cursor
+ * @property {string} text
+ *
+ * @typedef {object} RendererState
+ * @property {number | undefined} [cleanupImageId]
+ * @property {number | undefined} [imageId]
+ * @property {KittyPassthrough | undefined} [passthrough]
+ * @property {number | undefined} [placementId]
+ *
+ * @typedef {object} Renderer
+ * @property {RendererName} name
+ * @property {(pngBuffer: Buffer, options?: object) => Promise<string>} render
+ * @property {((state?: RendererState) => string) | undefined} [cleanup]
+ *
+ * @typedef {object} CommandResult
+ * @property {string} message
+ * @property {string} output
+ * @property {string} panelText
+ *
+ * @typedef {object} ControlServer
+ * @property {string} path
+ * @property {() => Promise<void>} close
+ *
+ * @typedef {object} BrowserRuntime
+ * @property {() => Promise<void>} start
+ * @property {(address: string) => Promise<void>} navigate
+ * @property {(width: number, height: number) => Promise<void>} resize
+ * @property {() => Promise<Buffer>} screenshot
+ * @property {() => Promise<boolean>} isLoading
+ * @property {(delta: number) => Promise<number>} zoomBy
+ * @property {() => Promise<number>} resetZoom
+ * @property {(value: number) => Promise<number>} setZoom
+ * @property {(deltaY: number) => Promise<void>} scroll
+ * @property {(deltaX: number, deltaY: number) => Promise<void>} scrollBy
+ * @property {(position: ScrollPosition) => Promise<void>} scrollTo
+ * @property {(x: number, y: number) => Promise<void>} click
+ * @property {(target: string, button?: string) => Promise<void>} clickTarget
+ * @property {(target: string, button?: string) => Promise<void>} dblclickTarget
+ * @property {(target: string) => Promise<void>} hoverTarget
+ * @property {(target: string, text: string, options?: { submit?: boolean }) => Promise<void>} fillTarget
+ * @property {(text: string) => Promise<void>} typeText
+ * @property {(key: string) => Promise<void>} press
+ * @property {(target: string) => Promise<void>} checkTarget
+ * @property {(target: string) => Promise<void>} uncheckTarget
+ * @property {(target: string, value: string) => Promise<void>} selectTarget
+ * @property {(expression: string, target?: string) => Promise<unknown>} evaluateTarget
+ * @property {(source: string) => Promise<unknown>} runCode
+ * @property {(options?: SnapshotCommand) => Promise<string>} snapshot
+ * @property {() => Promise<void>} reload
+ * @property {() => Promise<void>} back
+ * @property {() => Promise<void>} forward
+ * @property {(expression: string) => Promise<unknown>} evaluate
+ * @property {() => string} currentUrl
+ * @property {() => Promise<void>} close
+ *
+ * @typedef {object} BrowserFrame
+ * @property {Date} capturedAt
+ * @property {string | undefined} [error]
+ * @property {string} footer
+ * @property {number} frameNumber
+ * @property {string} header
+ * @property {TerminalLayout} layout
+ * @property {boolean} loading
+ * @property {string} output
+ * @property {string} pageUrl
+ * @property {RendererName} renderer
+ * @property {number} screenshotBytes
+ * @property {string} status
+ *
+ * @typedef {object} MouseInput
+ * @property {'mouse'} type
+ * @property {'press' | 'release' | 'drag' | 'wheel'} action
+ * @property {string} button
+ * @property {number | undefined} [rawButton]
+ * @property {number} x
+ * @property {number} y
+ *
+ * @typedef {string | MouseInput} TerminalInput
+ *
+ * @typedef {object} BrowserPoint
+ * @property {number} x
+ * @property {number} y
+ *
+ * @typedef {object} TerminalCellPoint
+ * @property {number} x
+ * @property {number} y
+ *
+ * @typedef {object} TextPanelLayout
+ * @property {number} cols
+ * @property {number} imageRows
+ *
+ * @typedef {object} MouseFrame
+ * @property {Pick<TerminalLayout, 'cols' | 'headerRows' | 'imageRows' | 'imageTop' | 'viewportHeight' | 'viewportWidth'>} layout
+ *
+ * @typedef {object} SnapshotCommand
+ * @property {boolean} boxes
+ * @property {number | undefined} depth
+ * @property {string} target
+ *
+ * @typedef {object} TargetButtonCommand
+ * @property {string} button
+ * @property {string} target
+ *
+ * @typedef {object} FillCommand
+ * @property {boolean} submit
+ * @property {string} target
+ * @property {string} text
+ *
+ * @typedef {object} MouseWheelCommand
+ * @property {number} deltaX
+ * @property {number} deltaY
+ */
 
+const FOOTER_MESSAGE_TTL_MS = 2500;
+const HEADER_REDRAW_INTERVAL_MS = 150;
+
+/**
+ * @param {string[]} argv
+ * @returns {Promise<void>}
+ */
 async function runControlCli(argv) {
   const options = parseControlArgs(argv);
   if (options.help) {
@@ -42,6 +206,10 @@ async function runControlCli(argv) {
   }
 }
 
+/**
+ * @param {string[]} argv
+ * @returns {Promise<void>}
+ */
 export async function runCli(argv) {
   if (argv[0] === 'cmd' || argv[0] === 'command' || argv[0] === 'control') {
     await runControlCli(argv.slice(1));
@@ -70,9 +238,11 @@ export async function runCli(argv) {
     throw new Error(`unknown renderer: ${options.renderer}`);
   }
 
-  const renderer = createRenderer(rendererName);
+  const renderer = /** @type {Renderer} */ (createRenderer(rendererName));
+  /** @type {RendererState} */
   const rendererState = renderer.name === 'kitty' ? { placementId: 1 } : {};
-  const runtime = await createBrowserRuntime();
+  /** @type {BrowserRuntime} */
+  const runtime = await createBrowserRuntime(options);
   const terminal = new TerminalSession({
     altScreen: options.altScreen,
     clearEachFrame: options.clearEachFrame,
@@ -84,20 +254,30 @@ export async function runCli(argv) {
   });
 
   let rendered = 0;
+  /** @type {BrowserFrame | undefined} */
   let lastFrame = undefined;
   let renderRequested = false;
   let quitRequested = false;
   let inputMode = false;
+  /** @type {AddressEdit | undefined} */
   let addressEdit = undefined;
   let lastMessage = '';
   let panelText = '';
   let interrupted = false;
+  /** @type {ControlServer | undefined} */
   let controlServer = undefined;
+  /** @type {Promise<unknown>} */
   let controlQueue = Promise.resolve();
+  /** @type {ReturnType<typeof setTimeout> | undefined} */
   let messageClearTimer = undefined;
   let lastMessageExpiresAt = 0;
   let wakeWait = () => {};
+  let headerRedrawTick = 0;
 
+  /**
+   * @param {string} [message]
+   * @returns {void}
+   */
   const setFooterMessage = (message = '') => {
     if (messageClearTimer) {
       clearTimeout(messageClearTimer);
@@ -118,6 +298,12 @@ export async function runCli(argv) {
     }, FOOTER_MESSAGE_TTL_MS);
   };
 
+  /**
+   * @param {string} [message]
+   * @param {string} [panel]
+   * @param {{ keepMessage?: boolean }} [options]
+   * @returns {CommandResult}
+   */
   const requestRender = (message = '', panel = '', { keepMessage = false } = {}) => {
     if (!keepMessage) {
       setFooterMessage(message);
@@ -128,7 +314,42 @@ export async function runCli(argv) {
     return commandResult(message, panel);
   };
 
+  /** @param {string} [message] */
   const requestQuietRender = (message = '') => requestRender(message, '', { keepMessage: true });
+
+  /**
+   * @param {{ forceLoading?: boolean }} [options]
+   * @returns {boolean}
+   */
+  const renderHeaderOnly = ({ forceLoading = undefined } = {}) => {
+    if (!lastFrame || !terminal.isTerminalDisplay) return false;
+    const loading = forceLoading ?? Boolean(lastFrame.loading);
+    if (!addressEdit && !loading) return false;
+
+    headerRedrawTick += 1;
+    const pageUrl = safeCurrentUrl(runtime) || lastFrame.pageUrl;
+    const header = formatHeader({
+      addressEdit,
+      frameNumber: lastFrame.frameNumber + headerRedrawTick,
+      loading,
+      pageUrl,
+      width: lastFrame.layout.cols
+    });
+    terminal.renderHeader(header, lastFrame.layout);
+    lastFrame = {
+      ...lastFrame,
+      header,
+      loading,
+      pageUrl
+    };
+    return true;
+  };
+
+  /** @returns {void} */
+  const requestHeaderRender = () => {
+    if (renderHeaderOnly()) return;
+    requestRender('', '', { keepMessage: true });
+  };
 
   const commands = {
     async open(address) {
@@ -171,6 +392,19 @@ export async function runCli(argv) {
     async forward() {
       await runtime.forward();
       return requestQuietRender('forward');
+    },
+    async zoom(value) {
+      const zoom = parseZoomCommand(value);
+      const nextZoom = await runtime.setZoom(zoom);
+      return requestQuietRender(`zoom ${formatZoom(nextZoom)}`);
+    },
+    async zoomBy(delta) {
+      const nextZoom = await runtime.zoomBy(delta);
+      return requestQuietRender(`zoom ${formatZoom(nextZoom)}`);
+    },
+    async resetZoom() {
+      const nextZoom = await runtime.resetZoom();
+      return requestQuietRender(`zoom ${formatZoom(nextZoom)}`);
     },
     async snapshot(args) {
       const snapshotOptions = parseSnapshotCommand(args);
@@ -257,6 +491,11 @@ export async function runCli(argv) {
     }
   };
 
+  /**
+   * @param {string} label
+   * @param {unknown} result
+   * @returns {CommandResult}
+   */
   function showCommandResult(label, result) {
     const text = `${label}: ${formatValue(result)}`;
     if (text.includes('\n') || text.length > (terminal.width || 80)) {
@@ -265,6 +504,10 @@ export async function runCli(argv) {
     return requestRender(text);
   }
 
+  /**
+   * @param {string} source
+   * @returns {Promise<CommandResult & { url: string }>}
+   */
   function enqueueControlCommand(source) {
     const run = async () => ({
       ...(await runCommand(source)),
@@ -275,6 +518,10 @@ export async function runCli(argv) {
     return next;
   }
 
+  /**
+   * @param {string} source
+   * @returns {Promise<CommandResult>}
+   */
   async function runCommand(source) {
     const command = source.trim();
     if (!command) {
@@ -331,6 +578,10 @@ export async function runCli(argv) {
         return await commands.back();
       case 'forward':
         return await commands.forward();
+      case 'zoom':
+        return await commands.zoom(rest || '1');
+      case 'reset-zoom':
+        return await commands.resetZoom();
       case 'js':
         return await commands.js(rest);
       case 'help':
@@ -341,6 +592,10 @@ export async function runCli(argv) {
     }
   }
 
+  /**
+   * @param {string} key
+   * @returns {Promise<void>}
+   */
   async function handleKey(key) {
     if (key === '\u0003') {
       quitRequested = true;
@@ -411,17 +666,22 @@ export async function runCli(argv) {
       case '\u0002':
         await commands.scroll(String(-halfScreenPixels()));
         break;
-      case '\u000f':
+      case '<':
         await commands.back();
         break;
-      case '\u000c':
+      case '>':
         await commands.forward();
         break;
-      case 'b':
-        await commands.back();
+      case '+':
+      case '=':
+        await commands.zoomBy(0.1);
         break;
-      case 'f':
-        await commands.forward();
+      case '-':
+        await commands.zoomBy(-0.1);
+        break;
+      case '0':
+      case '\u0000':
+        await commands.resetZoom();
         break;
       case '?':
         requestRender('help', commandHelp());
@@ -431,6 +691,10 @@ export async function runCli(argv) {
     }
   }
 
+  /**
+   * @param {string} key
+   * @returns {Promise<void>}
+   */
   async function handleInputModeKey(key) {
     const passThroughKey = browserKeyForTerminalInput(key);
     if (passThroughKey) {
@@ -449,6 +713,10 @@ export async function runCli(argv) {
     }
   }
 
+  /**
+   * @param {string} key
+   * @returns {Promise<void>}
+   */
   async function handleAddressEditKey(key) {
     const browserKey = browserKeyForTerminalInput(key);
     switch (browserKey) {
@@ -471,29 +739,29 @@ export async function runCli(argv) {
           addressEdit.text = addressEdit.text.slice(0, addressEdit.cursor - 1) + addressEdit.text.slice(addressEdit.cursor);
           addressEdit.cursor -= 1;
         }
-        requestRender('', '', { keepMessage: true });
+        requestHeaderRender();
         return;
       case 'Delete':
         if (addressEdit.cursor < addressEdit.text.length) {
           addressEdit.text = addressEdit.text.slice(0, addressEdit.cursor) + addressEdit.text.slice(addressEdit.cursor + 1);
         }
-        requestRender('', '', { keepMessage: true });
+        requestHeaderRender();
         return;
       case 'ArrowLeft':
         addressEdit.cursor = Math.max(0, addressEdit.cursor - 1);
-        requestRender('', '', { keepMessage: true });
+        requestHeaderRender();
         return;
       case 'ArrowRight':
         addressEdit.cursor = Math.min(addressEdit.text.length, addressEdit.cursor + 1);
-        requestRender('', '', { keepMessage: true });
+        requestHeaderRender();
         return;
       case 'Home':
         addressEdit.cursor = 0;
-        requestRender('', '', { keepMessage: true });
+        requestHeaderRender();
         return;
       case 'End':
         addressEdit.cursor = addressEdit.text.length;
-        requestRender('', '', { keepMessage: true });
+        requestHeaderRender();
         return;
       default:
         break;
@@ -501,40 +769,49 @@ export async function runCli(argv) {
 
     if (key === '\u0001') {
       addressEdit.cursor = 0;
-      requestRender('', '', { keepMessage: true });
+      requestHeaderRender();
       return;
     }
     if (key === '\u0005') {
       addressEdit.cursor = addressEdit.text.length;
-      requestRender('', '', { keepMessage: true });
+      requestHeaderRender();
       return;
     }
     if (key === '\u0015') {
       addressEdit.text = '';
       addressEdit.cursor = 0;
-      requestRender('', '', { keepMessage: true });
+      requestHeaderRender();
       return;
     }
 
     if (isTextInputKey(key)) {
       addressEdit.text = addressEdit.text.slice(0, addressEdit.cursor) + key + addressEdit.text.slice(addressEdit.cursor);
       addressEdit.cursor += key.length;
-      requestRender('', '', { keepMessage: true });
+      requestHeaderRender();
     }
   }
 
+  /** @returns {number} */
   function halfScreenPixels() {
     return Math.max(1, Math.round((lastFrame?.layout.viewportHeight || options.keyScrollPixels * 2) / 2));
   }
 
+  /**
+   * @param {TerminalInput} input
+   * @returns {Promise<void>}
+   */
   async function handleInput(input) {
     if (input && typeof input === 'object' && input.type === 'mouse') {
       await handleMouse(input);
       return;
     }
-    await handleKey(input);
+    await handleKey(/** @type {string} */ (input));
   }
 
+  /**
+   * @param {MouseInput} mouse
+   * @returns {Promise<void>}
+   */
   async function handleMouse(mouse) {
     if (mouse.action === 'wheel') {
       if (mouse.button === 'wheelUp') {
@@ -562,6 +839,10 @@ export async function runCli(argv) {
     requestRender('', '', { keepMessage: true });
   }
 
+  /**
+   * @param {HeaderAction} action
+   * @returns {Promise<void>}
+   */
   async function handleHeaderAction(action) {
     switch (action) {
       case 'back':
@@ -578,6 +859,10 @@ export async function runCli(argv) {
     }
   }
 
+  /**
+   * @param {string} [initialText]
+   * @returns {void}
+   */
   function startAddressEdit(initialText = '') {
     const text = initialText || '';
     addressEdit = { cursor: text.length, text };
@@ -611,8 +896,14 @@ export async function runCli(argv) {
         frame = await captureFrame({ addressEdit, inputMode, options, panelText, renderer, rendererState, runtime, terminal, frameNumber: rendered + 1, lastMessage });
       } catch (error) {
         if (lastFrame && isTransientCaptureError(error)) {
-          skipRender = true;
-          frame = lastFrame;
+          frame = staleLoadingFrame({
+            addressEdit,
+            frameNumber: rendered + 1,
+            inputMode,
+            lastFrame,
+            lastMessage,
+            runtime
+          });
         } else {
           const message = fitText(`error: ${errorMessage(error)}`, terminal.width || options.cols || 80);
           setFooterMessage(message);
@@ -623,6 +914,7 @@ export async function runCli(argv) {
 
       if (!skipRender) {
         lastFrame = frame;
+        headerRedrawTick = 0;
         rendered += 1;
 
         if (!options.display) {
@@ -642,17 +934,22 @@ export async function runCli(argv) {
       if (!terminal.inputActive) {
         await interruptibleDelay(options.intervalMs, (wake) => {
           wakeWait = wake;
+        }, {
+          onTick: () => renderHeaderOnly({ forceLoading: lastFrame?.loading }),
+          tickMs: HEADER_REDRAW_INTERVAL_MS
         });
       } else {
         const deadline = Date.now() + options.intervalMs;
         while (Date.now() < deadline) {
-          const key = await terminal.readKey(Math.min(100, deadline - Date.now()));
+          const key = await terminal.readKey(Math.min(HEADER_REDRAW_INTERVAL_MS, deadline - Date.now()));
           if (key) {
             try {
               await handleInput(key);
             } catch (error) {
               requestRender(fitText(`error: ${errorMessage(error)}`, terminal.width || 80));
             }
+          } else {
+            renderHeaderOnly({ forceLoading: lastFrame?.loading });
           }
           if (quitRequested || renderRequested) break;
         }
@@ -682,6 +979,19 @@ export async function runCli(argv) {
   }
 }
 
+/**
+ * @param {object} params
+ * @param {AddressEdit | undefined} params.addressEdit
+ * @param {unknown} params.error
+ * @param {boolean} params.inputMode
+ * @param {CliOptions} params.options
+ * @param {Renderer} params.renderer
+ * @param {BrowserRuntime} params.runtime
+ * @param {TerminalSession} params.terminal
+ * @param {number} params.frameNumber
+ * @param {string} params.lastMessage
+ * @returns {BrowserFrame}
+ */
 function captureErrorFrame({ addressEdit, error, inputMode, options, renderer, runtime, terminal, frameNumber, lastMessage }) {
   const layout = terminal.layout({
     cols: options.cols,
@@ -699,8 +1009,9 @@ function captureErrorFrame({ addressEdit, error, inputMode, options, renderer, r
     error: errorMessage(error),
     footer: formatFooter({ addressEditing: Boolean(addressEdit), inputMode, message: lastMessage, width: layout.cols }),
     frameNumber,
-    header: formatHeader({ addressEdit, pageUrl, width: layout.cols }),
+    header: formatHeader({ addressEdit, loading: false, pageUrl, width: layout.cols }),
     layout,
+    loading: false,
     output,
     pageUrl,
     renderer: renderer.name,
@@ -709,6 +1020,20 @@ function captureErrorFrame({ addressEdit, error, inputMode, options, renderer, r
   };
 }
 
+/**
+ * @param {object} params
+ * @param {AddressEdit | undefined} params.addressEdit
+ * @param {boolean} params.inputMode
+ * @param {CliOptions} params.options
+ * @param {string} params.panelText
+ * @param {Renderer} params.renderer
+ * @param {RendererState} params.rendererState
+ * @param {BrowserRuntime} params.runtime
+ * @param {TerminalSession} params.terminal
+ * @param {number} params.frameNumber
+ * @param {string} params.lastMessage
+ * @returns {Promise<BrowserFrame>}
+ */
 async function captureFrame({ addressEdit, inputMode, options, panelText, renderer, rendererState, runtime, terminal, frameNumber, lastMessage }) {
   const layout = terminal.layout({
     cols: options.cols,
@@ -720,6 +1045,7 @@ async function captureFrame({ addressEdit, inputMode, options, panelText, render
   await runtime.resize(layout.viewportWidth, layout.viewportHeight);
   const capturedAt = new Date();
   const pageUrl = runtime.currentUrl();
+  const loading = await runtime.isLoading();
   const screenshot = panelText ? Buffer.alloc(0) : await runtime.screenshot();
   const output = panelText
     ? formatTextPanel(panelText, layout)
@@ -737,8 +1063,9 @@ async function captureFrame({ addressEdit, inputMode, options, panelText, render
     capturedAt,
     footer: formatFooter({ addressEditing: Boolean(addressEdit), inputMode, message: lastMessage, width: layout.cols }),
     frameNumber,
-    header: formatHeader({ addressEdit, pageUrl, width: layout.cols }),
+    header: formatHeader({ addressEdit, frameNumber, loading, pageUrl, width: layout.cols }),
     layout,
+    loading,
     output,
     pageUrl,
     renderer: renderer.name,
@@ -747,6 +1074,41 @@ async function captureFrame({ addressEdit, inputMode, options, panelText, render
   };
 }
 
+/**
+ * @param {object} params
+ * @param {AddressEdit | undefined} params.addressEdit
+ * @param {number} params.frameNumber
+ * @param {boolean} params.inputMode
+ * @param {BrowserFrame} params.lastFrame
+ * @param {string} params.lastMessage
+ * @param {BrowserRuntime} params.runtime
+ * @returns {BrowserFrame}
+ */
+function staleLoadingFrame({ addressEdit, frameNumber, inputMode, lastFrame, lastMessage, runtime }) {
+  const capturedAt = new Date();
+  const pageUrl = safeCurrentUrl(runtime) || lastFrame.pageUrl;
+  return {
+    ...lastFrame,
+    capturedAt,
+    footer: formatFooter({ addressEditing: Boolean(addressEdit), inputMode, message: lastMessage, width: lastFrame.layout.cols }),
+    frameNumber,
+    header: formatHeader({
+      addressEdit,
+      frameNumber,
+      loading: true,
+      pageUrl,
+      width: lastFrame.layout.cols
+    }),
+    loading: true,
+    pageUrl,
+    status: fitText(`term-browser  ${timeOnly(capturedAt)}  ${pageUrl}`, lastFrame.layout.cols)
+  };
+}
+
+/**
+ * @param {BrowserFrame} frame
+ * @returns {string}
+ */
 function formatCaptureSummary(frame) {
   const { layout } = frame;
   const fields = [
@@ -764,6 +1126,10 @@ function formatCaptureSummary(frame) {
   return fields.join(' ') + '\n';
 }
 
+/**
+ * @param {{ env?: Record<string, string | undefined>, tmuxSignals?: string[] }} [options]
+ * @returns {RendererName}
+ */
 export function detectRenderer({ env = process.env, tmuxSignals = undefined } = {}) {
   const signals = [
     env.KITTY_WINDOW_ID,
@@ -777,6 +1143,10 @@ export function detectRenderer({ env = process.env, tmuxSignals = undefined } = 
   return detectRendererFromSignals(signals);
 }
 
+/**
+ * @param {Array<string | undefined>} signals
+ * @returns {RendererName}
+ */
 export function detectRendererFromSignals(signals) {
   const text = signals.filter(Boolean).join('\n');
   if (/kitty|ghostty/i.test(text)) return 'kitty';
@@ -784,6 +1154,7 @@ export function detectRendererFromSignals(signals) {
   return 'block';
 }
 
+/** @returns {string[]} */
 function detectTmuxRendererSignals() {
   return [
     tmuxFormat('#{client_termname}'),
@@ -794,6 +1165,10 @@ function detectTmuxRendererSignals() {
   ];
 }
 
+/**
+ * @param {string} format
+ * @returns {string}
+ */
 function tmuxFormat(format) {
   const result = spawnSync('tmux', ['display-message', '-p', format], {
     encoding: 'utf8',
@@ -802,6 +1177,10 @@ function tmuxFormat(format) {
   return result.status === 0 ? result.stdout.trim() : '';
 }
 
+/**
+ * @param {string} name
+ * @returns {string}
+ */
 function tmuxEnvironment(name) {
   const result = spawnSync('tmux', ['show-environment', '-g', name], {
     encoding: 'utf8',
@@ -812,14 +1191,25 @@ function tmuxEnvironment(name) {
   return line.startsWith(`${name}=`) ? line.slice(name.length + 1) : '';
 }
 
+/**
+ * @param {TerminalSession} terminal
+ * @returns {KittyPassthrough}
+ */
 function detectKittyPassthrough(terminal) {
   return terminal.isTerminalDisplay && process.env.TMUX ? 'tmux' : 'none';
 }
 
+/** @returns {number} */
 function createKittyImageId() {
   return randomInt(1, 0x1000000);
 }
 
+/**
+ * @param {Renderer} renderer
+ * @param {RendererState} rendererState
+ * @param {TerminalSession} terminal
+ * @returns {RendererState}
+ */
 function prepareRendererState(renderer, rendererState, terminal) {
   if (renderer.name !== 'kitty') return rendererState;
 
@@ -836,11 +1226,19 @@ function prepareRendererState(renderer, rendererState, terminal) {
   return { ...rendererState, passthrough };
 }
 
+/**
+ * @param {string} command
+ * @returns {[string, string]}
+ */
 function splitCommand(command) {
   const match = command.match(/^(\S+)(?:\s+([\s\S]*))?$/);
   return match ? [match[1], match[2] || ''] : ['', ''];
 }
 
+/**
+ * @param {string} source
+ * @returns {string[]}
+ */
 export function parseCommandArgs(source) {
   const args = [];
   let current = '';
@@ -885,6 +1283,10 @@ export function parseCommandArgs(source) {
   return args;
 }
 
+/**
+ * @param {string} source
+ * @returns {SnapshotCommand}
+ */
 function parseSnapshotCommand(source) {
   const tokens = parseCommandArgs(source);
   const options = { boxes: false, depth: undefined, target: '' };
@@ -906,6 +1308,11 @@ function parseSnapshotCommand(source) {
   return options;
 }
 
+/**
+ * @param {string} source
+ * @param {string} commandName
+ * @returns {TargetButtonCommand}
+ */
 function parseTargetButtonCommand(source, commandName) {
   const tokens = parseCommandArgs(source);
   if (tokens.length === 0) {
@@ -923,6 +1330,10 @@ function parseTargetButtonCommand(source, commandName) {
   };
 }
 
+/**
+ * @param {string} source
+ * @returns {FillCommand}
+ */
 function parseFillCommand(source) {
   const tokens = parseCommandArgs(source);
   if (tokens.length < 2) {
@@ -943,6 +1354,10 @@ function parseFillCommand(source) {
   return { submit, target, text };
 }
 
+/**
+ * @param {string} source
+ * @returns {MouseWheelCommand}
+ */
 function parseMouseWheelCommand(source) {
   const tokens = parseCommandArgs(source);
   if (tokens.length === 1 && /^-?\d+$/.test(tokens[0])) {
@@ -957,12 +1372,45 @@ function parseMouseWheelCommand(source) {
   throw new Error('usage: mousewheel <dx> <dy>');
 }
 
+/**
+ * @param {string} source
+ * @returns {number}
+ */
+function parseZoomCommand(source) {
+  const value = source.trim();
+  if (!value) throw new Error('usage: zoom <factor|percent>');
+  const match = value.match(/^([0-9]+(?:\.[0-9]+)?)(%)?$/);
+  if (!match) throw new Error('usage: zoom <factor|percent>');
+  const number = Number.parseFloat(match[1]);
+  const zoom = match[2] ? number / 100 : number;
+  if (!Number.isFinite(zoom) || zoom <= 0) throw new Error('zoom must be positive');
+  return zoom;
+}
+
+/**
+ * @param {number} value
+ * @returns {string}
+ */
+function formatZoom(value) {
+  return `${Math.round(value * 100)}%`;
+}
+
+/**
+ * @param {string} source
+ * @param {string} usageText
+ * @returns {string}
+ */
 function requiredSingleArg(source, usageText) {
   const tokens = parseCommandArgs(source);
   if (tokens.length !== 1) throw new Error(`usage: ${usageText}`);
   return tokens[0];
 }
 
+/**
+ * @param {string | undefined} value
+ * @param {string} optionName
+ * @returns {number}
+ */
 function parseNonNegativeCommandInteger(value, optionName) {
   if (!/^[0-9]+$/.test(String(value || ''))) {
     throw new Error(`${optionName} must be a non-negative integer`);
@@ -970,10 +1418,19 @@ function parseNonNegativeCommandInteger(value, optionName) {
   return Number.parseInt(value, 10);
 }
 
+/**
+ * @param {string} value
+ * @returns {boolean}
+ */
 function isNumericToken(value) {
   return /^-?\d+(?:\.\d+)?$/.test(value);
 }
 
+/**
+ * @param {string} text
+ * @param {TextPanelLayout} layout
+ * @returns {string}
+ */
 export function formatTextPanel(text, layout) {
   const lines = String(text).split('\n');
   const visibleLines = lines.slice(0, layout.imageRows);
@@ -983,6 +1440,11 @@ export function formatTextPanel(text, layout) {
   return visibleLines.map((line) => fitText(line, layout.cols).padEnd(layout.cols, ' ')).join('\n') + '\n';
 }
 
+/**
+ * @param {string} [message]
+ * @param {string} [panelText]
+ * @returns {CommandResult}
+ */
 function commandResult(message = '', panelText = '') {
   return {
     message,
@@ -991,6 +1453,7 @@ function commandResult(message = '', panelText = '') {
   };
 }
 
+/** @returns {string} */
 function commandHelp() {
   return [
     'Keys:',
@@ -1000,10 +1463,10 @@ function commandHelp() {
     '  j/k/h/l                   scroll down/up/left/right',
     '  g/G                       scroll to top/bottom',
     '  Ctrl-f / Ctrl-b           scroll down/up by half a screen',
-    '  Ctrl-o / Ctrl-l           go back/forward',
+    '  < / >                     go back/forward',
+    '  + / - / 0                 zoom in/out/reset',
     '  Enter/Space/Esc/Backspace/Delete pass through to the page',
     '  o / :                     edit address / command prompt',
-    '  b/f                       go back/forward',
     '  r/R                       redraw/reload',
     '  q                         quit',
     '',
@@ -1021,24 +1484,42 @@ function commandHelp() {
     '  eval <expression-or-function> [target]',
     '  run-code <async page => ...>',
     '  scroll <pixels> / mousewheel <dx> <dy>',
-    '  reload / back / forward / quit'
+    '  reload / back / forward / zoom / reset-zoom / quit'
   ].join('\n');
 }
 
-function interruptibleDelay(ms, setWake) {
+/**
+ * @param {number} ms
+ * @param {(wake: () => void) => void} setWake
+ * @param {{ onTick?: () => void, tickMs?: number }} [options]
+ * @returns {Promise<void>}
+ */
+function interruptibleDelay(ms, setWake, { onTick = undefined, tickMs = HEADER_REDRAW_INTERVAL_MS } = {}) {
   return new Promise((resolve) => {
-    const timer = setTimeout(() => {
-      setWake(() => {});
-      resolve();
-    }, ms);
-    setWake(() => {
+    let interval;
+    const finish = () => {
       clearTimeout(timer);
+      if (interval) clearInterval(interval);
       setWake(() => {});
       resolve();
+    };
+    const timer = setTimeout(() => {
+      finish();
+    }, ms);
+    if (onTick && tickMs > 0) {
+      interval = setInterval(onTick, tickMs);
+    }
+    setWake(() => {
+      finish();
     });
   });
 }
 
+/**
+ * @param {string} text
+ * @param {number} width
+ * @returns {string}
+ */
 function fitText(text, width) {
   if (width > 3 && text.length > width) {
     return `${text.slice(0, width - 3)}...`;
@@ -1046,6 +1527,10 @@ function fitText(text, width) {
   return text;
 }
 
+/**
+ * @param {unknown} value
+ * @returns {string}
+ */
 function formatValue(value) {
   if (typeof value === 'string') return value;
   if (value === undefined) return 'undefined';
@@ -1056,10 +1541,18 @@ function formatValue(value) {
   }
 }
 
+/**
+ * @param {unknown} error
+ * @returns {string}
+ */
 function errorMessage(error) {
   return error instanceof Error ? error.message : String(error);
 }
 
+/**
+ * @param {unknown} error
+ * @returns {boolean}
+ */
 export function isTransientCaptureError(error) {
   const message = errorMessage(error);
   return [
@@ -1073,6 +1566,10 @@ export function isTransientCaptureError(error) {
   ].some((part) => message.includes(part));
 }
 
+/**
+ * @param {BrowserRuntime} runtime
+ * @returns {string}
+ */
 function safeCurrentUrl(runtime) {
   try {
     return runtime.currentUrl();
@@ -1083,6 +1580,10 @@ function safeCurrentUrl(runtime) {
 
 const NORMAL_MODE_PASS_THROUGH_KEYS = new Set(['Enter', 'Space', 'Escape', 'Backspace', 'Delete']);
 
+/**
+ * @param {string} key
+ * @returns {string}
+ */
 export function browserKeyForTerminalInput(key) {
   switch (key) {
     case '\r':
@@ -1116,6 +1617,10 @@ export function browserKeyForTerminalInput(key) {
   }
 }
 
+/**
+ * @param {unknown} key
+ * @returns {boolean}
+ */
 export function isTextInputKey(key) {
   return typeof key === 'string' && key.length === 1 && key >= ' ' && key !== '\x7f';
 }
@@ -1129,6 +1634,7 @@ const STYLE = {
   footer: '\x1b[48;5;235m\x1b[38;5;250m',
   footerMessage: '\x1b[48;5;235m\x1b[38;5;228m',
   inputMode: '\x1b[48;5;136m\x1b[38;5;16m',
+  loading: '\x1b[48;5;236m\x1b[38;5;81m',
   normalMode: '\x1b[48;5;28m\x1b[38;5;255m',
   spacer: '\x1b[48;5;235m\x1b[38;5;250m'
 };
@@ -1137,6 +1643,10 @@ const HEADER_BACK = { end: 3, start: 0 };
 const HEADER_FORWARD = { end: 7, start: 4 };
 const HEADER_ADDRESS_START = 8;
 
+/**
+ * @param {{ addressEditing?: boolean, inputMode?: boolean }} [options]
+ * @returns {string}
+ */
 function keyGuide({ addressEditing = false, inputMode = false } = {}) {
   if (addressEditing) {
     return 'edit address | Enter open | Esc cancel | arrows move | C-u clear';
@@ -1144,10 +1654,21 @@ function keyGuide({ addressEditing = false, inputMode = false } = {}) {
   if (inputMode) {
     return 'type page | Esc pass+normal | Enter/Space/Backspace/Delete pass';
   }
-  return 'i input | j/k/h/l scroll | g/G top/bottom | C-f/C-b half | C-o/C-l nav | o/: cmd | q quit';
+  return 'i input | j/k/h/l scroll | g/G top/bottom | C-f/C-b half | </> nav | +/-/0 zoom | o/: cmd | q quit';
 }
 
-export function formatHeader({ addressEdit = undefined, pageUrl = '', width }) {
+const LOADING_SPINNER = ['-', '\\', '|', '/'];
+
+/**
+ * @param {object} options
+ * @param {AddressEdit | undefined} [options.addressEdit]
+ * @param {number} [options.frameNumber]
+ * @param {boolean} [options.loading]
+ * @param {string} [options.pageUrl]
+ * @param {number} options.width
+ * @returns {string}
+ */
+export function formatHeader({ addressEdit = undefined, frameNumber = 0, loading = false, pageUrl = '', width }) {
   const cols = Math.max(0, width);
   if (cols === 0) return '';
 
@@ -1157,15 +1678,25 @@ export function formatHeader({ addressEdit = undefined, pageUrl = '', width }) {
   output += styledSegment(' > ', clamp(cols - outputVisibleWidth(output), 0, 3), STYLE.button);
   output += styledSegment(' ', clamp(cols - outputVisibleWidth(output), 0, 1), STYLE.spacer);
 
-  const addressWidth = cols - outputVisibleWidth(output);
+  const loadingWidth = loading && cols - outputVisibleWidth(output) > 0 ? 2 : 0;
+  const addressWidth = cols - outputVisibleWidth(output) - loadingWidth;
   if (addressWidth > 0) {
     output += addressEdit
       ? formatEditableAddress(addressEdit, addressWidth)
       : styledSegment(` ${pageUrl || 'about:blank'}`, addressWidth, STYLE.address);
   }
+  if (loadingWidth > 0) {
+    const spinner = LOADING_SPINNER[Math.abs(frameNumber) % LOADING_SPINNER.length];
+    output += styledSegment(spinner, loadingWidth, STYLE.loading);
+  }
   return output;
 }
 
+/**
+ * @param {AddressEdit} addressEdit
+ * @param {number} width
+ * @returns {string}
+ */
 function formatEditableAddress(addressEdit, width) {
   if (width <= 0) return '';
   const cursor = clamp(addressEdit.cursor, 0, addressEdit.text.length);
@@ -1181,6 +1712,14 @@ function formatEditableAddress(addressEdit, width) {
   return `${STYLE.addressEditing}${before}${RESET}${STYLE.addressCursor}${cursorChar}${RESET}${STYLE.addressEditing}${after.padEnd(tailWidth, ' ')}${RESET}`;
 }
 
+/**
+ * @param {object} options
+ * @param {boolean} [options.addressEditing]
+ * @param {boolean} [options.inputMode]
+ * @param {string} [options.message]
+ * @param {number} options.width
+ * @returns {string}
+ */
 function formatFooter({ addressEditing = false, inputMode = false, message = '', width }) {
   const cols = Math.max(0, width);
   if (cols === 0) return '';
@@ -1199,15 +1738,30 @@ function formatFooter({ addressEditing = false, inputMode = false, message = '',
   return output;
 }
 
+/**
+ * @param {string} text
+ * @param {number} width
+ * @param {string} style
+ * @returns {string}
+ */
 function styledSegment(text, width, style) {
   if (width <= 0) return '';
   return `${style}${clipText(text, width).padEnd(width, ' ')}${RESET}`;
 }
 
+/**
+ * @param {string} text
+ * @returns {number}
+ */
 function outputVisibleWidth(text) {
   return text.replace(/\x1b\[[0-9;]*m/g, '').length;
 }
 
+/**
+ * @param {string} text
+ * @param {number} width
+ * @returns {string}
+ */
 function clipText(text, width) {
   if (width <= 0) return '';
   if (text.length <= width) return text;
@@ -1215,10 +1769,19 @@ function clipText(text, width) {
   return text.slice(0, width);
 }
 
+/**
+ * @param {Date} date
+ * @returns {string}
+ */
 function timeOnly(date) {
   return date.toTimeString().slice(0, 8);
 }
 
+/**
+ * @param {TerminalCellPoint} mouse
+ * @param {MouseFrame} frame
+ * @returns {HeaderAction}
+ */
 export function headerActionFromMouse(mouse, frame) {
   const { layout } = frame;
   if ((layout.headerRows || 0) < 1 || mouse.y !== 1) return '';
@@ -1230,6 +1793,11 @@ export function headerActionFromMouse(mouse, frame) {
   return '';
 }
 
+/**
+ * @param {TerminalCellPoint} mouse
+ * @param {MouseFrame} frame
+ * @returns {BrowserPoint | undefined}
+ */
 export function browserPointFromMouse(mouse, frame) {
   const { layout } = frame;
   const col = mouse.x - 1;
@@ -1245,6 +1813,12 @@ export function browserPointFromMouse(mouse, frame) {
   };
 }
 
+/**
+ * @param {number} value
+ * @param {number} minimum
+ * @param {number} maximum
+ * @returns {number}
+ */
 function clamp(value, minimum, maximum) {
   return Math.min(maximum, Math.max(minimum, value));
 }

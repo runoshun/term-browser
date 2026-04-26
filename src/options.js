@@ -1,3 +1,41 @@
+/**
+ * @typedef {'auto'|'kitty'|'iterm2'|'block'|'sixel'} RendererName
+ */
+
+/**
+ * @typedef {object} TerminalCellSize
+ * @property {'auto'|'fixed'} mode
+ * @property {number} width
+ * @property {number} height
+ */
+
+/**
+ * Parsed options for the main term-browser CLI.
+ *
+ * @typedef {object} TermBrowserOptions
+ * @property {boolean|'auto'} altScreen
+ * @property {TerminalCellSize} cell
+ * @property {boolean} clearEachFrame
+ * @property {boolean|'auto'} console
+ * @property {string} controlSocket
+ * @property {number|undefined} cols
+ * @property {number} deviceScaleFactor
+ * @property {boolean} display
+ * @property {number} frames
+ * @property {boolean} help
+ * @property {number} intervalMs
+ * @property {number} keyScrollPixels
+ * @property {RendererName} renderer
+ * @property {number} reservedRows
+ * @property {number|undefined} rows
+ * @property {string} sessionName
+ * @property {string} target
+ * @property {number} wheelScrollPixels
+ */
+
+/**
+ * @returns {string}
+ */
 export function usage() {
   return `Usage:
   term-browser <url-or-html-file> [options]
@@ -9,6 +47,7 @@ Options:
   --cols <count>             Override terminal columns.
   --rows <count>             Override terminal rows.
   --cell <width>x<height>    Terminal cell size in CSS pixels. Default: auto.
+  --device-scale-factor <n>  Chromium device scale factor. Default: 1.
   --reserved-rows <count>    Rows kept for header/footer chrome. Default: 2.
   --wheel-scroll <pixels>    Pixels per terminal mouse wheel event. Default: 100.
   --key-scroll <pixels>      Pixels per j/k/h/l key scroll. Default: 240.
@@ -35,10 +74,10 @@ Commands:
   j / k / h / l              Scroll down/up/left/right.
   g / G                      Scroll to top/bottom.
   Ctrl-f / Ctrl-b            Scroll down/up by half a screen.
-  Ctrl-o / Ctrl-l            Go back/forward.
+  < / >                      Go back/forward.
+  + / - / 0                  Zoom in/out/reset.
   Enter/Space/Esc/Backspace/Delete
                              Pass the key through to the page.
-  b / f                      Go back/forward.
   r / R                      Redraw/reload.
   q                          Quit.
 
@@ -50,7 +89,12 @@ Examples:
 `;
 }
 
+/**
+ * @param {string[]} argv
+ * @returns {TermBrowserOptions}
+ */
 export function parseArgs(argv) {
+  /** @type {TermBrowserOptions} */
   const options = {
     altScreen: 'auto',
     cell: { mode: 'auto', width: 10, height: 20 },
@@ -58,6 +102,7 @@ export function parseArgs(argv) {
     console: 'auto',
     controlSocket: '',
     cols: undefined,
+    deviceScaleFactor: 1,
     display: true,
     frames: 0,
     help: false,
@@ -99,6 +144,11 @@ export function parseArgs(argv) {
         options.cell = parseCell(readValue(argv, index, arg));
         index += 2;
         break;
+      case '--device-scale-factor':
+      case '--dpr':
+        options.deviceScaleFactor = parsePositiveNumber(readValue(argv, index, arg), '--device-scale-factor');
+        index += 2;
+        break;
       case '--reserved-rows':
         options.reservedRows = parseNonNegativeInteger(readValue(argv, index, arg), '--reserved-rows');
         index += 2;
@@ -113,7 +163,7 @@ export function parseArgs(argv) {
         break;
       case '--renderer':
       case '-r':
-        options.renderer = readValue(argv, index, arg).toLowerCase();
+        options.renderer = /** @type {RendererName} */ (readValue(argv, index, arg).toLowerCase());
         index += 2;
         break;
       case '--session':
@@ -126,7 +176,7 @@ export function parseArgs(argv) {
         break;
       case '-p':
       case '--pixelation':
-        options.renderer = readValue(argv, index, arg).toLowerCase();
+        options.renderer = /** @type {RendererName} */ (readValue(argv, index, arg).toLowerCase());
         index += 2;
         break;
       case '--alt-screen':
@@ -186,6 +236,12 @@ export function parseArgs(argv) {
   return options;
 }
 
+/**
+ * @param {string[]} argv
+ * @param {number} index
+ * @param {string} optionName
+ * @returns {string}
+ */
 function readValue(argv, index, optionName) {
   if (index + 1 >= argv.length) {
     throw new Error(`${optionName} needs a value`);
@@ -193,6 +249,11 @@ function readValue(argv, index, optionName) {
   return argv[index + 1];
 }
 
+/**
+ * @param {TermBrowserOptions} options
+ * @param {string} value
+ * @returns {void}
+ */
 function setTarget(options, value) {
   if (options.target) {
     throw new Error('only one url-or-html-file is supported');
@@ -200,14 +261,24 @@ function setTarget(options, value) {
   options.target = value;
 }
 
-function parsePositiveNumber(value) {
+/**
+ * @param {string} value
+ * @param {string} [optionName]
+ * @returns {number}
+ */
+function parsePositiveNumber(value, optionName = '--interval') {
   const number = Number(value);
   if (!Number.isFinite(number) || number <= 0) {
-    throw new Error('--interval must be a positive number');
+    throw new Error(`${optionName} must be a positive number`);
   }
   return number;
 }
 
+/**
+ * @param {string} value
+ * @param {string} optionName
+ * @returns {number}
+ */
 function parsePositiveInteger(value, optionName) {
   if (!/^[0-9]+$/.test(value) || Number.parseInt(value, 10) <= 0) {
     throw new Error(`${optionName} must be a positive integer`);
@@ -215,6 +286,11 @@ function parsePositiveInteger(value, optionName) {
   return Number.parseInt(value, 10);
 }
 
+/**
+ * @param {string} value
+ * @param {string} optionName
+ * @returns {number}
+ */
 function parseNonNegativeInteger(value, optionName) {
   if (!/^[0-9]+$/.test(value)) {
     throw new Error(`${optionName} must be a non-negative integer`);
@@ -222,6 +298,10 @@ function parseNonNegativeInteger(value, optionName) {
   return Number.parseInt(value, 10);
 }
 
+/**
+ * @param {string} value
+ * @returns {TerminalCellSize}
+ */
 function parseCell(value) {
   if (value === 'auto') {
     return { mode: 'auto', width: 10, height: 20 };

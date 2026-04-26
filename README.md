@@ -35,6 +35,8 @@ Useful flags:
 - `--cell auto`: query the terminal text area size and derive CSS pixels per
   terminal cell, falling back to 10x20 if the terminal does not answer. Use
   `--cell 10x20` to force a value.
+- `--device-scale-factor 2`: render the page with a higher Chromium device
+  scale factor for sharper screenshots on HiDPI terminals.
 - `--reserved-rows 2`: terminal rows kept for the header and footer.
 - `--wheel-scroll 100`: CSS pixels per terminal mouse wheel event.
 - `--key-scroll 240`: CSS pixels per `j` / `k` / `h` / `l` scroll.
@@ -57,6 +59,7 @@ keyboard and mouse console:
 - `q`: quit.
 - Header `<` / `>`: go back/forward.
 - Header address bar: click to edit the current address.
+- Header right edge: loading spinner when the page is still loading.
 - Left click in the page: click the page at the terminal cell position.
 - Mouse wheel: scroll down/up.
 - `o`: edit the header address bar.
@@ -66,10 +69,10 @@ keyboard and mouse console:
 - `j` / `k` / `h` / `l`: scroll down/up/left/right.
 - `g` / `G`: scroll to top/bottom.
 - `Ctrl-f` / `Ctrl-b`: scroll down/up by half a screen.
-- `Ctrl-o` / `Ctrl-l`: go back/forward.
+- `<` / `>`: go back/forward.
+- `+` / `-` / `0`: zoom in/out/reset.
 - `Enter` / `Space` / `Esc` / `Backspace` / `Delete`: pass the key through to
   the page.
-- `b` / `f`: go back/forward.
 - `r`: redraw now.
 - `R`: reload the page.
 - `?`: show the key summary.
@@ -87,6 +90,8 @@ Command prompt examples:
 :reload
 :back
 :forward
+:zoom 125%
+:reset-zoom
 :eval "el => el.textContent" e5
 :run-code async page => page.url()
 :js document.title
@@ -127,6 +132,8 @@ The same commands are also available through the interactive `:` prompt:
 :select <target> <value>
 :eval <expression-or-function> [target]
 :run-code <async page => ...>
+:zoom <factor|percent>
+:reset-zoom
 ```
 
 `snapshot` returns refs such as `e5` that can be reused by `click`, `fill`,
@@ -171,6 +178,7 @@ bin/term-browser examples/demo.html --once --renderer block --cols 40 --rows 12 
 ## Smoke Test
 
 ```bash
+npm run typecheck
 npm test
 bin/term-browser --help
 bin/term-browser examples/demo.html --once --no-display

@@ -33,12 +33,14 @@ test('parseArgs handles smoke options', () => {
   assert.equal(options.display, false);
   assert.equal(options.cols, 80);
   assert.equal(options.rows, 24);
+  assert.equal(options.deviceScaleFactor, 1);
   assert.equal(options.keyScrollPixels, 240);
   assert.equal(options.wheelScrollPixels, 100);
 });
 
-test('parseArgs handles scroll amounts', () => {
-  const options = parseArgs(['examples/demo.html', '--wheel-scroll', '180', '--key-scroll', '360']);
+test('parseArgs handles scroll amounts and device scale factor', () => {
+  const options = parseArgs(['examples/demo.html', '--wheel-scroll', '180', '--key-scroll', '360', '--device-scale-factor', '2']);
+  assert.equal(options.deviceScaleFactor, 2);
   assert.equal(options.wheelScrollPixels, 180);
   assert.equal(options.keyScrollPixels, 360);
 });
@@ -53,6 +55,11 @@ test('parseCommandArgs handles quoted command arguments', () => {
   assert.deepEqual(parseCommandArgs('e1 "hello world" --submit'), ['e1', 'hello world', '--submit']);
   assert.deepEqual(parseCommandArgs("e2 'single quoted'"), ['e2', 'single quoted']);
   assert.deepEqual(parseCommandArgs('100 200 right'), ['100', '200', 'right']);
+});
+
+test('parseCommandArgs keeps zoom command examples simple', () => {
+  assert.deepEqual(parseCommandArgs('125%'), ['125%']);
+  assert.deepEqual(parseCommandArgs('1.25'), ['1.25']);
 });
 
 test('parseControlArgs keeps command flags and negative values intact', () => {
@@ -191,6 +198,14 @@ test('terminal render writes header before image and footer at bottom', () => {
   assert.equal(writes[3], 'IMAGE');
   assert.equal(writes.join('').includes('IMAGE\n\x1b[J'), false);
   assert.equal(writes.join('').includes('\x1b[24;1H\x1b[2KFOOTER'), true);
+
+  const beforeHeaderOnly = writes.length;
+  terminal.renderHeader('NEXT', { headerRows: 1 });
+  assert.equal(writes.length, beforeHeaderOnly + 1);
+  assert.equal(writes.at(-1), '\x1b[1;1H\x1b[2KNEXT');
+
+  terminal.renderHeader('IGNORED', { headerRows: 0 });
+  assert.equal(writes.length, beforeHeaderOnly + 1);
 });
 
 test('terminal auto cell size can use measured terminal pixels', () => {
@@ -251,6 +266,19 @@ test('header address editing renders draft with cursor at the end', () => {
   assert.equal(visible.length, 32);
   assert.equal(visible.includes(text), true);
   assert.match(header, /\x1b\[48;5;250m\x1b\[38;5;16m \x1b\[0m/);
+});
+
+test('header can reserve the right edge for a loading spinner', () => {
+  const header = formatHeader({
+    frameNumber: 2,
+    loading: true,
+    pageUrl: 'https://example.com/some/long/path',
+    width: 24
+  });
+  const visible = stripAnsi(header);
+
+  assert.equal(visible.length, 24);
+  assert.equal(visible.endsWith('| '), true);
 });
 
 test('terminal parses SGR mouse press input', async () => {

@@ -3,6 +3,70 @@ import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 
+/**
+ * Common fields returned by a control command handler.
+ *
+ * @typedef {object} ControlCommandResult
+ * @property {string} [message]
+ * @property {string} [output]
+ * @property {string} [panelText]
+ * @property {string} [url]
+ */
+
+/**
+ * @callback ControlCommandHandler
+ * @param {string} command
+ * @returns {ControlCommandResult|Promise<ControlCommandResult>}
+ */
+
+/**
+ * @typedef {object} ControlServerOptions
+ * @property {ControlCommandHandler} onCommand
+ * @property {string} sessionName
+ * @property {string} [socketPath]
+ */
+
+/**
+ * @typedef {object} ControlServerHandle
+ * @property {string} path
+ * @property {() => Promise<void>} close
+ */
+
+/**
+ * @typedef {object} SendControlCommandOptions
+ * @property {string} command
+ * @property {string} sessionName
+ * @property {string} [socketPath]
+ * @property {number} [timeoutMs]
+ */
+
+/**
+ * @typedef {object} ControlResponse
+ * @property {boolean} ok
+ * @property {string} [error]
+ * @property {string} [message]
+ * @property {string} [output]
+ * @property {string} [panelText]
+ * @property {string} [url]
+ */
+
+/**
+ * Parsed options for `term-browser cmd`.
+ *
+ * @typedef {object} ControlCliOptions
+ * @property {string[]} commandArgs
+ * @property {boolean} help
+ * @property {boolean} json
+ * @property {string} sessionName
+ * @property {string} socketPath
+ * @property {number} timeoutMs
+ */
+
+/**
+ * @param {string} sessionName
+ * @param {string} [explicitPath]
+ * @returns {string}
+ */
 export function controlSocketPath(sessionName, explicitPath = '') {
   if (explicitPath) return explicitPath;
 
@@ -12,6 +76,10 @@ export function controlSocketPath(sessionName, explicitPath = '') {
   return path.join(root, 'term-browser', `${session}.sock`);
 }
 
+/**
+ * @param {ControlServerOptions} options
+ * @returns {Promise<ControlServerHandle>}
+ */
 export async function createControlServer({ onCommand, sessionName, socketPath }) {
   const resolvedSocketPath = controlSocketPath(sessionName, socketPath);
   mkdirSync(path.dirname(resolvedSocketPath), { recursive: true, mode: 0o700 });
@@ -31,6 +99,9 @@ export async function createControlServer({ onCommand, sessionName, socketPath }
       if (input.trim()) respond();
     });
 
+    /**
+     * @returns {Promise<void>}
+     */
     async function respond() {
       if (handled) return;
       handled = true;
@@ -69,6 +140,10 @@ export async function createControlServer({ onCommand, sessionName, socketPath }
   };
 }
 
+/**
+ * @param {SendControlCommandOptions} options
+ * @returns {Promise<ControlResponse>}
+ */
 export async function sendControlCommand({ command, sessionName, socketPath, timeoutMs = 5000 }) {
   const resolvedSocketPath = controlSocketPath(sessionName, socketPath);
   const payload = JSON.stringify({ command }) + '\n';
@@ -118,7 +193,12 @@ export async function sendControlCommand({ command, sessionName, socketPath, tim
   });
 }
 
+/**
+ * @param {string[]} argv
+ * @returns {ControlCliOptions}
+ */
 export function parseControlArgs(argv) {
+  /** @type {ControlCliOptions} */
   const options = {
     commandArgs: [],
     help: false,
@@ -194,10 +274,17 @@ export function parseControlArgs(argv) {
   return options;
 }
 
+/**
+ * @param {string[]} args
+ * @returns {string}
+ */
 export function controlCommandFromArgs(args) {
   return args.map(quoteCommandArg).join(' ');
 }
 
+/**
+ * @returns {string}
+ */
 export function controlUsage() {
   return `Usage:
   term-browser cmd [options] <command> [args...]
@@ -216,17 +303,31 @@ Examples:
 `;
 }
 
+/**
+ * @param {string} sessionName
+ * @returns {string}
+ */
 function sanitizeSessionName(sessionName) {
   const value = String(sessionName || '').trim().replace(/[^A-Za-z0-9_.-]/g, '_');
   return value || 'term-browser';
 }
 
+/**
+ * @param {string} value
+ * @returns {string}
+ */
 function quoteCommandArg(value) {
   const text = String(value);
   if (text && !/[\s"'\\]/.test(text)) return text;
   return JSON.stringify(text);
 }
 
+/**
+ * @param {string[]} argv
+ * @param {number} index
+ * @param {string} optionName
+ * @returns {string}
+ */
 function readControlValue(argv, index, optionName) {
   if (index + 1 >= argv.length) {
     throw new Error(`${optionName} needs a value`);
@@ -234,6 +335,10 @@ function readControlValue(argv, index, optionName) {
   return argv[index + 1];
 }
 
+/**
+ * @param {string} value
+ * @returns {number}
+ */
 function parseControlTimeout(value) {
   if (!/^[0-9]+$/.test(value) || Number.parseInt(value, 10) <= 0) {
     throw new Error('--timeout must be a positive integer');
@@ -241,6 +346,10 @@ function parseControlTimeout(value) {
   return Number.parseInt(value, 10);
 }
 
+/**
+ * @param {string} socketPath
+ * @returns {Promise<void>}
+ */
 async function removeStaleSocket(socketPath) {
   const probe = net.createConnection(socketPath);
   const active = await new Promise((resolve) => {
@@ -260,6 +369,10 @@ async function removeStaleSocket(socketPath) {
   }
 }
 
+/**
+ * @param {unknown} error
+ * @returns {string}
+ */
 function errorMessage(error) {
   return error instanceof Error ? error.message : String(error);
 }

@@ -2,7 +2,140 @@ import { createInterface } from 'node:readline/promises';
 import { openSync } from 'node:fs';
 import tty from 'node:tty';
 
+/**
+ * @typedef {object} TerminalInput
+ * @property {boolean} [isTTY]
+ * @property {(enabled: boolean) => void} [setRawMode]
+ * @property {() => void} [resume]
+ * @property {(event: string, listener: (chunk: Buffer | string) => void) => unknown} [on]
+ * @property {(event: string, listener: (chunk: Buffer | string) => void) => unknown} [off]
+ * @property {() => void} [destroy]
+ */
+
+/**
+ * @typedef {object} TerminalOutput
+ * @property {number} [columns]
+ * @property {number} [rows]
+ * @property {boolean} [isTTY]
+ * @property {(value: string) => unknown} write
+ */
+
+/**
+ * @typedef {object} TerminalSessionOptions
+ * @property {boolean|'auto'} [altScreen] Force alternate screen usage on or off.
+ * @property {boolean} [clearEachFrame] Clear the visible frame before each render.
+ * @property {boolean|'auto'} [console] Enable keyboard and mouse input handling.
+ * @property {boolean} [display] Enable terminal display output.
+ * @property {number} [frames] Requested frame count; single-frame sessions skip alt screen by default.
+ * @property {TerminalInput} input Input stream used as a fallback when /dev/tty cannot be opened.
+ * @property {TerminalOutput} output Terminal output stream.
+ */
+
+/**
+ * @typedef {object} TerminalCellOptions
+ * @property {string} [mode] Cell sizing mode. The value "auto" enables terminal pixel measurement.
+ * @property {number} [width] Fallback cell width in pixels.
+ * @property {number} [height] Fallback cell height in pixels.
+ */
+
+/**
+ * @typedef {object} TerminalLayoutOptions
+ * @property {number} [cols] Explicit terminal column count.
+ * @property {number} [rows] Explicit terminal row count.
+ * @property {number} reservedRows Rows reserved for header/footer chrome.
+ * @property {TerminalCellOptions} cell Cell sizing configuration.
+ */
+
+/**
+ * @typedef {object} TerminalLayout
+ * @property {number} cellHeight Effective cell height in CSS pixels.
+ * @property {number} cellPixelRatio Inferred terminal pixel ratio.
+ * @property {number} cellWidth Effective cell width in CSS pixels.
+ * @property {number} cols Terminal column count.
+ * @property {number} footerRows Rows reserved for footer content.
+ * @property {number} headerRows Rows reserved for header content.
+ * @property {number} imageTop Zero-based row offset where image output begins.
+ * @property {number} imageRows Rows available for image output.
+ * @property {number} rows Terminal row count.
+ * @property {number} viewportHeight Render viewport height in CSS pixels.
+ * @property {number} viewportWidth Render viewport width in CSS pixels.
+ */
+
+/**
+ * @typedef {object} TerminalPixelSize
+ * @property {number} width Text area width in physical pixels.
+ * @property {number} height Text area height in physical pixels.
+ */
+
+/**
+ * @typedef {object} MeasuredCellSize
+ * @property {number} height Cell height in CSS pixels.
+ * @property {number} [physicalHeight] Cell height in physical terminal pixels.
+ * @property {number} [physicalWidth] Cell width in physical terminal pixels.
+ * @property {number} [pixelRatio] Inferred ratio between physical terminal pixels and CSS pixels.
+ * @property {number} width Cell width in CSS pixels.
+ */
+
+/**
+ * @typedef {object} MeasuredCellSizeOptions
+ * @property {number} cols Terminal column count.
+ * @property {number} [fallbackHeight] Fallback cell height in CSS pixels.
+ * @property {number} [fallbackWidth] Fallback cell width in CSS pixels.
+ * @property {number} height Text area height in physical pixels.
+ * @property {number} rows Terminal row count.
+ * @property {number} width Text area width in physical pixels.
+ */
+
+/**
+ * @typedef {'press' | 'release' | 'drag' | 'wheel'} TerminalMouseAction
+ */
+
+/**
+ * @typedef {'left' | 'middle' | 'right' | 'none' | 'wheelUp' | 'wheelDown' | 'wheel'} TerminalMouseButton
+ */
+
+/**
+ * @typedef {object} TerminalMouseEvent
+ * @property {TerminalMouseAction} action Mouse action decoded from SGR input.
+ * @property {TerminalMouseButton} button Mouse button or wheel direction.
+ * @property {number} rawButton Raw SGR mouse button code.
+ * @property {'mouse'} type Input event discriminator.
+ * @property {number} x One-based terminal column.
+ * @property {number} y One-based terminal row.
+ */
+
+/**
+ * @typedef {string | TerminalMouseEvent} TerminalInputEvent
+ */
+
+/**
+ * @typedef {object} PendingKeyRead
+ * @property {(value: TerminalInputEvent) => void} resolve Promise resolver waiting for the next input event.
+ * @property {ReturnType<typeof setTimeout>} timer Timeout that resolves the read with an empty string.
+ */
+
+/**
+ * @typedef {object} QueuedPromptInput
+ * @property {boolean} complete Whether queued text included Enter.
+ * @property {string} text Text collected from queued key events.
+ */
+
+/**
+ * @typedef {object} ParsedMouseInput
+ * @property {TerminalMouseEvent} event Decoded mouse event.
+ * @property {number} length Number of characters consumed from the input buffer.
+ */
+
+/**
+ * @typedef {object} ParsedTerminalKeyInput
+ * @property {string} event Decoded terminal key name.
+ * @property {number} length Number of characters consumed from the input buffer.
+ */
+
 export class TerminalSession {
+  /**
+   * @param {TerminalSessionOptions} options Session configuration.
+   */
   constructor({ altScreen, clearEachFrame, console, display, frames, input, output }) {
     this.altScreen = altScreen;
     this.clearEachFrame = clearEachFrame;
@@ -11,26 +144,34 @@ export class TerminalSession {
     this.frames = frames;
     this.input = input;
     this.output = output;
+    /** @type {TerminalInputEvent[]} */
     this.keyQueue = [];
+    /** @type {PendingKeyRead[]} */
     this.pendingReads = [];
     this.inputBuffer = '';
     this.mouseTrackingActive = false;
     this.rawModeActive = false;
     this.terminalStarted = false;
     this.altScreenActive = false;
+    /** @type {TerminalInput | undefined} */
     this.activeInput = undefined;
+    /** @type {MeasuredCellSize | undefined} */
+    this.measuredCell = undefined;
     this.width = output.columns || Number(process.env.COLUMNS) || 80;
     this.onData = (chunk) => this.handleData(chunk);
   }
 
+  /** @returns {boolean} Whether output is an interactive terminal display. */
   get isTerminalDisplay() {
     return this.display && this.output.isTTY;
   }
 
+  /** @returns {boolean} Whether raw input is currently available. */
   get inputActive() {
     return this.isTerminalDisplay && Boolean(this.activeInput) && this.rawModeActive;
   }
 
+  /** @returns {void} */
   start() {
     if (!this.isTerminalDisplay) return;
     this.terminalStarted = true;
@@ -53,6 +194,7 @@ export class TerminalSession {
     }
   }
 
+  /** @returns {void} */
   stop() {
     this.resolvePending('');
     this.disableMouseTracking();
@@ -74,9 +216,14 @@ export class TerminalSession {
     this.altScreenActive = false;
   }
 
+  /**
+   * @param {TerminalLayoutOptions} options Terminal and cell sizing inputs.
+   * @returns {TerminalLayout} Computed terminal layout for one frame.
+   */
   layout({ cols, rows, reservedRows, cell }) {
     const rowCount = positiveInteger(rows) || positiveInteger(this.output.rows) || positiveInteger(process.env.LINES) || 24;
     const colCount = positiveInteger(cols) || positiveInteger(this.output.columns) || positiveInteger(process.env.COLUMNS) || 80;
+    /** @type {MeasuredCellSize | undefined} */
     const measuredCell = cell.mode === 'auto' ? this.measuredCell : undefined;
     const cellWidth = measuredCell?.width || cell.width || 10;
     const cellHeight = measuredCell?.height || cell.height || 20;
@@ -103,6 +250,10 @@ export class TerminalSession {
     };
   }
 
+  /**
+   * @param {{ cell?: TerminalCellOptions, timeoutMs?: number }} [options] Cell detection options.
+   * @returns {Promise<MeasuredCellSize | undefined>} Measured cell size, when the terminal replies in time.
+   */
   async detectCellSize({ cell, timeoutMs = 120 } = {}) {
     if (cell?.mode !== 'auto' || !this.isTerminalDisplay || !this.activeInput) return undefined;
 
@@ -124,6 +275,10 @@ export class TerminalSession {
     return this.measuredCell;
   }
 
+  /**
+   * @param {number} timeoutMs Timeout for the terminal pixel-size query.
+   * @returns {Promise<TerminalPixelSize | undefined>} Terminal text-area dimensions.
+   */
   async queryTextAreaPixels(timeoutMs) {
     const input = this.activeInput;
     const mouseWasActive = this.mouseTrackingActive;
@@ -167,6 +322,13 @@ export class TerminalSession {
     }
   }
 
+  /**
+   * @param {string} imageOutput Rendered image escape output.
+   * @param {string} header Header line to render when space is reserved.
+   * @param {string} footer Footer line to render when space is reserved.
+   * @param {Partial<TerminalLayout>} [layout] Layout returned by {@link TerminalSession#layout}.
+   * @returns {void}
+   */
   render(imageOutput, header, footer, layout = {}) {
     if (!this.isTerminalDisplay) return;
     const headerRows = positiveInteger(layout.headerRows);
@@ -190,6 +352,23 @@ export class TerminalSession {
     }
   }
 
+  /**
+   * @param {string} header Header line to update.
+   * @param {Partial<TerminalLayout>} [layout] Layout returned by {@link TerminalSession#layout}.
+   * @returns {void}
+   */
+  renderHeader(header, layout = {}) {
+    if (!this.isTerminalDisplay) return;
+    const headerRows = positiveInteger(layout.headerRows);
+    if (headerRows <= 0) return;
+    this.output.write(`\x1b[1;1H\x1b[2K${header}`);
+  }
+
+  /**
+   * @param {string} label Prompt label written on the last terminal row.
+   * @param {{ initialText?: string }} [options] Prompt seed text.
+   * @returns {Promise<string>} User-entered text.
+   */
   async prompt(label, { initialText = '' } = {}) {
     if (!this.isTerminalDisplay || !this.activeInput) return '';
     this.disableMouseTracking();
@@ -210,7 +389,11 @@ export class TerminalSession {
         answer = queuedInput.text;
         this.output.write(`${answer}\n`);
       } else {
-        readline = createInterface({ input: this.activeInput, output: this.output, terminal: true });
+        readline = createInterface({
+          input: /** @type {import('node:stream').Readable} */ (this.activeInput),
+          output: /** @type {import('node:stream').Writable} */ (this.output),
+          terminal: true
+        });
         const seedText = queuedInput.text || initialText;
         if (seedText) readline.write(seedText);
         answer = await readline.question('');
@@ -227,6 +410,9 @@ export class TerminalSession {
     return answer;
   }
 
+  /**
+   * @returns {QueuedPromptInput} Prompt-compatible text already present in the key queue.
+   */
   takeQueuedPromptInput() {
     let text = '';
     let consumed = 0;
@@ -250,6 +436,10 @@ export class TerminalSession {
     return { complete: false, text };
   }
 
+  /**
+   * @param {number} timeoutMs Maximum wait for one input event.
+   * @returns {Promise<TerminalInputEvent>} Next queued or live input event; empty string on timeout.
+   */
   readKey(timeoutMs) {
     if (this.keyQueue.length > 0) {
       return Promise.resolve(this.keyQueue.shift());
@@ -263,6 +453,10 @@ export class TerminalSession {
     });
   }
 
+  /**
+   * @param {Buffer | string} chunk Raw terminal input chunk.
+   * @returns {void}
+   */
   handleData(chunk) {
     this.inputBuffer += chunk.toString('utf8');
     while (this.inputBuffer.length > 0) {
@@ -293,6 +487,10 @@ export class TerminalSession {
     }
   }
 
+  /**
+   * @param {TerminalInputEvent} value Input event to resolve or queue.
+   * @returns {void}
+   */
   emitInput(value) {
     if (this.pendingReads.length > 0) {
       const pending = this.pendingReads.shift();
@@ -303,6 +501,10 @@ export class TerminalSession {
     }
   }
 
+  /**
+   * @param {TerminalInputEvent} value Value used to resolve all pending reads.
+   * @returns {void}
+   */
   resolvePending(value) {
     for (const pending of this.pendingReads.splice(0)) {
       clearTimeout(pending.timer);
@@ -310,12 +512,16 @@ export class TerminalSession {
     }
   }
 
+  /** @returns {boolean} Whether this session should enter the terminal alternate screen. */
   shouldUseAltScreen() {
     if (this.altScreen === true) return true;
     if (this.altScreen === false) return false;
     return this.frames !== 1;
   }
 
+  /**
+   * @returns {TerminalInput | undefined} Input stream for raw terminal events.
+   */
   openInput() {
     try {
       const fd = openSync('/dev/tty', 'r+');
@@ -328,12 +534,14 @@ export class TerminalSession {
     }
   }
 
+  /** @returns {void} */
   enableMouseTracking() {
     if (this.mouseTrackingActive || !this.isTerminalDisplay) return;
     this.output.write('\x1b[?1000;1006h');
     this.mouseTrackingActive = true;
   }
 
+  /** @returns {void} */
   disableMouseTracking() {
     if (!this.mouseTrackingActive || !this.isTerminalDisplay) return;
     this.output.write('\x1b[?1000;1002;1006;1016l');
@@ -341,10 +549,18 @@ export class TerminalSession {
   }
 }
 
+/**
+ * @param {string} value Rendered terminal output.
+ * @returns {string} Output without one trailing line feed.
+ */
 function stripTrailingLineFeed(value) {
   return value.endsWith('\n') ? value.slice(0, -1) : value;
 }
 
+/**
+ * @param {string} text Buffered terminal input.
+ * @returns {ParsedMouseInput | undefined} Decoded mouse event and consumed length.
+ */
 function parseSgrMouse(text) {
   const match = text.match(/^\x1b\[<(\d+);(\d+);(\d+)([mM])/);
   if (!match) return undefined;
@@ -357,7 +573,9 @@ function parseSgrMouse(text) {
   const drag = (code & 32) !== 0;
   const wheel = (code & 64) !== 0;
 
-  let button = ['left', 'middle', 'right', 'none'][lowButton] || 'none';
+  /** @type {TerminalMouseButton} */
+  let button = /** @type {TerminalMouseButton} */ (['left', 'middle', 'right', 'none'][lowButton] || 'none');
+  /** @type {TerminalMouseAction} */
   let action = final === 'm' || lowButton === 3 ? 'release' : drag ? 'drag' : 'press';
   if (wheel) {
     button = lowButton === 0 ? 'wheelUp' : lowButton === 1 ? 'wheelDown' : 'wheel';
@@ -377,11 +595,16 @@ function parseSgrMouse(text) {
   };
 }
 
+/**
+ * @param {string} text Buffered terminal input.
+ * @returns {boolean} Whether the text may become an SGR mouse sequence.
+ */
 function isPotentialSgrMousePrefix(text) {
   if (text === '\x1b') return false;
   return /^\x1b(?:\[|\[<\d*(?:;\d*){0,2})?$/.test(text);
 }
 
+/** @type {Map<string, string>} */
 const TERMINAL_KEY_SEQUENCES = new Map([
   ['\x1b[A', 'ArrowUp'],
   ['\x1b[B', 'ArrowDown'],
@@ -399,6 +622,10 @@ const TERMINAL_KEY_SEQUENCES = new Map([
   ['\x1b[Z', 'Shift+Tab']
 ]);
 
+/**
+ * @param {string} text Buffered terminal input.
+ * @returns {ParsedTerminalKeyInput | undefined} Decoded key event and consumed length.
+ */
 function parseTerminalKey(text) {
   for (const [sequence, event] of TERMINAL_KEY_SEQUENCES) {
     if (text.startsWith(sequence)) {
@@ -408,6 +635,10 @@ function parseTerminalKey(text) {
   return undefined;
 }
 
+/**
+ * @param {string} text Buffered terminal input.
+ * @returns {boolean} Whether the text may become a supported terminal key sequence.
+ */
 function isPotentialTerminalKeyPrefix(text) {
   if (text === '\x1b') return false;
   for (const sequence of TERMINAL_KEY_SEQUENCES.keys()) {
@@ -416,11 +647,19 @@ function isPotentialTerminalKeyPrefix(text) {
   return false;
 }
 
+/**
+ * @param {unknown} value Value to coerce.
+ * @returns {number} Positive integer value, or 0 when invalid.
+ */
 function positiveInteger(value) {
   const number = Number(value);
   return Number.isInteger(number) && number > 0 ? number : 0;
 }
 
+/**
+ * @param {MeasuredCellSizeOptions} options Terminal text-area and fallback cell dimensions.
+ * @returns {MeasuredCellSize | undefined} Inferred cell dimensions, when inputs are valid.
+ */
 export function measuredCellSize({ cols, fallbackHeight = 20, fallbackWidth = 10, height, rows, width }) {
   const colCount = positiveInteger(cols);
   const rowCount = positiveInteger(rows);
@@ -444,6 +683,10 @@ export function measuredCellSize({ cols, fallbackHeight = 20, fallbackWidth = 10
   };
 }
 
+/**
+ * @param {{ fallbackHeight?: number, fallbackWidth?: number, physicalHeight: number, physicalWidth: number }} options Cell dimensions and fallbacks.
+ * @returns {number} Inferred terminal pixel ratio.
+ */
 function inferCellPixelRatio({ fallbackHeight, fallbackWidth, physicalHeight, physicalWidth }) {
   const widthRatio = physicalWidth / (positiveInteger(fallbackWidth) || 10);
   const heightRatio = physicalHeight / (positiveInteger(fallbackHeight) || 20);
