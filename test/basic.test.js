@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import {
@@ -28,6 +28,7 @@ import {
 import { parseArgs } from '../src/options.js';
 import { renderIterm2 } from '../src/renderers/iterm2.js';
 import { renderKitty, renderKittyCleanup } from '../src/renderers/kitty.js';
+import { createBrowserRuntime } from '../src/runtime.js';
 import { measuredCellSize, TerminalSession } from '../src/terminal.js';
 
 test('parseArgs handles smoke options', () => {
@@ -59,6 +60,10 @@ test('parseArgs handles browser compatibility options', () => {
     '.term-browser/profile',
     '--browser-channel',
     'chrome',
+    '--playwright-package',
+    './fake-playwright.js',
+    '--browser-launch-options',
+    '{"args":["--disable-gpu"],"timeout":3000}',
     '--headful',
     '--locale',
     'ja-JP',
@@ -67,9 +72,74 @@ test('parseArgs handles browser compatibility options', () => {
   ]);
   assert.equal(options.profileDir, '.term-browser/profile');
   assert.equal(options.browserChannel, 'chrome');
+  assert.equal(options.playwrightPackage, './fake-playwright.js');
+  assert.deepEqual(options.browserLaunchOptions, { args: ['--disable-gpu'], timeout: 3000 });
   assert.equal(options.headless, false);
   assert.equal(options.locale, 'ja-JP');
   assert.equal(options.timezone, 'Asia/Tokyo');
+});
+
+test('parseArgs rejects invalid browser launch options', () => {
+  assert.throws(
+    () => parseArgs(['https://example.com', '--browser-launch-options', '[]']),
+    /must be a JSON object/
+  );
+  assert.throws(
+    () => parseArgs(['https://example.com', '--browser-launch-options', '{"args":"--wat"}']),
+    /args must be an array of strings/
+  );
+});
+
+test('createBrowserRuntime loads a custom Chromium package and appends launch args', async () => {
+  const tempDir = mkdtempSync(path.join(os.tmpdir(), 'term-browser-runtime-'));
+  const modulePath = path.join(tempDir, 'fake-playwright.mjs');
+  writeFileSync(modulePath, `
+export const chromium = {
+  async launch(options) {
+    globalThis.__termBrowserFakeLaunchOptions = options;
+    return {
+      async newContext(contextOptions) {
+        globalThis.__termBrowserFakeContextOptions = contextOptions;
+        return {
+          pages() { return []; },
+          async newPage() { return {}; }
+        };
+      }
+    };
+  },
+  async launchPersistentContext() {
+    throw new Error('launchPersistentContext should not be called');
+  }
+};
+`);
+
+  try {
+    delete globalThis.__termBrowserFakeLaunchOptions;
+    delete globalThis.__termBrowserFakeContextOptions;
+    const runtime = await createBrowserRuntime({
+      browserChannel: 'chrome',
+      browserLaunchOptions: { args: ['--disable-gpu'], timeout: 3000 },
+      deviceScaleFactor: 2,
+      locale: '',
+      playwrightPackage: modulePath,
+      profileDir: '',
+      timezone: ''
+    });
+
+    await runtime.start();
+
+    assert.deepEqual(globalThis.__termBrowserFakeLaunchOptions, {
+      args: ['--no-sandbox', '--disable-dev-shm-usage', '--disable-gpu'],
+      channel: 'chrome',
+      headless: true,
+      timeout: 3000
+    });
+    assert.equal(globalThis.__termBrowserFakeContextOptions.deviceScaleFactor, 2);
+  } finally {
+    delete globalThis.__termBrowserFakeLaunchOptions;
+    delete globalThis.__termBrowserFakeContextOptions;
+    rmSync(tempDir, { recursive: true, force: true });
+  }
 });
 
 test('parseArgs rejects conflicting browser path and channel', () => {

@@ -1,23 +1,28 @@
 import { spawnSync } from 'node:child_process';
 import { accessSync, constants, existsSync, readdirSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import os from 'node:os';
 import path from 'node:path';
-import { chromium } from 'playwright-core';
+import { pathToFileURL } from 'node:url';
 import { createLocalServer, isLocalFile } from './server.js';
 
 /**
  * @typedef {object} BrowserRuntimeOptions
  * @property {string} [browserChannel] Playwright browser channel, such as "chrome".
+ * @property {Record<string, unknown>} [browserLaunchOptions] Extra Chromium launch options.
  * @property {string} [browserPath] Chromium/Chrome executable path.
  * @property {number} [deviceScaleFactor=1] Device scale factor for the Playwright context.
  * @property {boolean} [headless=true] Whether Chromium should run headless.
+ * @property {string} [playwrightPackage='playwright-core'] Package or module path that exports a Playwright-compatible chromium object.
  * @property {string} [locale] Browser locale.
  * @property {string} [profileDir] Persistent browser profile directory.
  * @property {string} [timezone] Browser time zone id.
  *
  * @typedef {object} BrowserRuntimeConfig
  * @property {string} browserChannel Playwright browser channel, such as "chrome".
+ * @property {Record<string, unknown>} browserLaunchOptions Extra Chromium launch options.
  * @property {string} browserPath Chromium/Chrome executable path.
+ * @property {import('playwright-core').BrowserType} chromium Playwright-compatible Chromium browser type.
  * @property {string} cwd Directory used to resolve local file addresses.
  * @property {number} [deviceScaleFactor=1] Device scale factor for the Playwright context.
  * @property {boolean} headless Whether Chromium should run headless.
@@ -115,9 +120,12 @@ export async function createBrowserRuntime(options = {}) {
     throw new Error('no Chromium/Chrome executable found. Install Playwright browsers or set CHROME_PATH.');
   }
 
+  const chromium = await loadChromium(options.playwrightPackage || 'playwright-core', cwd);
   return new BrowserRuntime({
     browserChannel,
+    browserLaunchOptions: normalizeBrowserLaunchOptions(options.browserLaunchOptions || {}),
     browserPath,
+    chromium,
     cwd,
     deviceScaleFactor: options.deviceScaleFactor || 1,
     headless: options.headless !== false,
@@ -127,13 +135,84 @@ export async function createBrowserRuntime(options = {}) {
   });
 }
 
+/**
+ * @param {string} specifier
+ * @param {string} cwd
+ * @returns {Promise<import('playwright-core').BrowserType>}
+ */
+async function loadChromium(specifier, cwd) {
+  /** @type {unknown} */
+  let module;
+  try {
+    module = await importFromCwd(specifier, cwd);
+  } catch (error) {
+    throw new Error(`failed to load Playwright package "${specifier}": ${summarizeError(error)}`, { cause: error });
+  }
+
+  const namespace = /** @type {{ chromium?: unknown, default?: { chromium?: unknown } }} */ (module);
+  const chromium = namespace.chromium || namespace.default?.chromium;
+  if (!isChromiumBrowserType(chromium)) {
+    throw new Error(`Playwright package "${specifier}" must export a chromium browser type`);
+  }
+  return chromium;
+}
+
+/**
+ * @param {string} specifier
+ * @param {string} cwd
+ * @returns {Promise<unknown>}
+ */
+async function importFromCwd(specifier, cwd) {
+  const requireFromCwd = createRequire(path.join(cwd, 'package.json'));
+  /** @type {string | undefined} */
+  let resolved;
+  try {
+    resolved = requireFromCwd.resolve(specifier);
+  } catch {
+    return await import(specifier);
+  }
+  return await import(pathToFileURL(resolved).href);
+}
+
+/**
+ * @param {unknown} value
+ * @returns {value is import('playwright-core').BrowserType}
+ */
+function isChromiumBrowserType(value) {
+  return Boolean(value)
+    && typeof value === 'object'
+    && typeof /** @type {{ launch?: unknown }} */ (value).launch === 'function'
+    && typeof /** @type {{ launchPersistentContext?: unknown }} */ (value).launchPersistentContext === 'function';
+}
+
+/**
+ * @param {unknown} value
+ * @returns {Record<string, unknown>}
+ */
+function normalizeBrowserLaunchOptions(value) {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) {
+    throw new Error('browserLaunchOptions must be an object');
+  }
+
+  if ('args' in value) {
+    const args = /** @type {{ args?: unknown }} */ (value).args;
+    if (!Array.isArray(args) || !args.every((item) => typeof item === 'string')) {
+      throw new Error('browserLaunchOptions.args must be an array of strings');
+    }
+  }
+
+  return /** @type {Record<string, unknown>} */ (value);
+}
+
 class BrowserRuntime {
   /**
    * @param {BrowserRuntimeConfig} config
    */
   constructor({
     browserChannel,
+    browserLaunchOptions,
     browserPath,
+    chromium,
     cwd,
     deviceScaleFactor = 1,
     headless,
@@ -143,8 +222,12 @@ class BrowserRuntime {
   }) {
     /** @type {string} */
     this.browserChannel = browserChannel;
+    /** @type {Record<string, unknown>} */
+    this.browserLaunchOptions = browserLaunchOptions;
     /** @type {string} */
     this.browserPath = browserPath;
+    /** @type {import('playwright-core').BrowserType} */
+    this.chromium = chromium;
     /** @type {string} */
     this.cwd = cwd;
     /** @type {number} */
@@ -177,13 +260,13 @@ class BrowserRuntime {
   async start() {
     try {
       if (this.profileDir) {
-        this.context = await chromium.launchPersistentContext(this.profileDir, {
+        this.context = await this.chromium.launchPersistentContext(this.profileDir, {
           ...this.launchOptions(),
           ...this.contextOptions()
         });
         this.browser = this.context.browser() || undefined;
       } else {
-        this.browser = await chromium.launch(this.launchOptions());
+        this.browser = await this.chromium.launch(this.launchOptions());
         this.context = await this.browser.newContext(this.contextOptions());
       }
     } catch (error) {
@@ -204,9 +287,19 @@ class BrowserRuntime {
    */
   launchOptions() {
     /** @type {import('playwright-core').LaunchOptions} */
-    const options = {
+    const baseOptions = {
       args: ['--no-sandbox', '--disable-dev-shm-usage'],
       headless: this.headless
+    };
+    const extraOptions = { ...this.browserLaunchOptions };
+    const extraArgs = Array.isArray(extraOptions.args) ? extraOptions.args : [];
+    delete extraOptions.args;
+
+    /** @type {import('playwright-core').LaunchOptions} */
+    const options = {
+      ...baseOptions,
+      ...extraOptions,
+      args: [...baseOptions.args, ...extraArgs]
     };
     if (this.browserChannel) {
       options.channel = this.browserChannel;

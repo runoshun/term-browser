@@ -48,6 +48,12 @@ Useful flags:
 - `--browser-channel chrome`: use an installed Playwright browser channel
   instead of the auto-detected executable. This defaults to `chrome`; an
   explicit `--browser-path` disables the default channel.
+- `--playwright-package ./custom-playwright.mjs`: load Chromium from another
+  Playwright-compatible package or module path. The module must export
+  `chromium`.
+- `--browser-launch-options '{"args":["--disable-gpu"],"timeout":30000}'`:
+  pass extra options to Chromium launch. `args` are appended to the built-in
+  Chromium args.
 - `--headful`: launch a visible browser window instead of headless mode. This
   requires a desktop/display environment.
 - `--locale ja-JP --timezone Asia/Tokyo`: set browser locale and time zone.

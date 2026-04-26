@@ -15,7 +15,9 @@
  * @typedef {object} TermBrowserOptions
  * @property {boolean|'auto'} altScreen
  * @property {string} browserChannel
+ * @property {Record<string, unknown>} browserLaunchOptions
  * @property {string} browserPath
+ * @property {string} playwrightPackage
  * @property {TerminalCellSize} cell
  * @property {boolean} clearEachFrame
  * @property {boolean|'auto'} console
@@ -60,6 +62,11 @@ Options:
                              Default: ~/.local/share/term-browser/profiles/default.
   --browser-path <path>      Use an explicit Chromium/Chrome executable.
   --browser-channel <name>   Use a Playwright browser channel. Default: chrome.
+  --playwright-package <mod> Load Chromium from another Playwright-compatible
+                             package or module path. Default: playwright-core.
+  --browser-launch-options <json>
+                             Extra Chromium launch options as JSON. "args" are
+                             appended to the built-in Chromium args.
   --headful                  Launch a visible browser window instead of headless.
   --locale <locale>          Browser locale. Default: system locale.
   --timezone <id>            Browser time zone. Default: system time zone.
@@ -119,7 +126,9 @@ export function parseArgs(argv) {
   const options = {
     altScreen: 'auto',
     browserChannel: defaultBrowserChannel,
+    browserLaunchOptions: parseJsonObjectOption(process.env.TERM_BROWSER_BROWSER_LAUNCH_OPTIONS || '', 'TERM_BROWSER_BROWSER_LAUNCH_OPTIONS'),
     browserPath: defaultBrowserPath,
+    playwrightPackage: process.env.TERM_BROWSER_PLAYWRIGHT_PACKAGE || 'playwright-core',
     cell: { mode: 'auto', width: 10, height: 20 },
     clearEachFrame: false,
     console: 'auto',
@@ -191,6 +200,15 @@ export function parseArgs(argv) {
       case '--browser-channel':
         options.browserChannel = readNonEmptyValue(argv, index, arg);
         browserChannelExplicit = true;
+        index += 2;
+        break;
+      case '--playwright-package':
+        options.playwrightPackage = readNonEmptyValue(argv, index, arg);
+        index += 2;
+        break;
+      case '--browser-launch-options':
+      case '--chromium-launch-options':
+        options.browserLaunchOptions = parseJsonObjectOption(readValue(argv, index, arg), arg);
         index += 2;
         break;
       case '--headful':
@@ -321,6 +339,36 @@ function readNonEmptyValue(argv, index, optionName) {
     throw new Error(`${optionName} must not be empty`);
   }
   return value;
+}
+
+/**
+ * @param {string} value
+ * @param {string} optionName
+ * @returns {Record<string, unknown>}
+ */
+function parseJsonObjectOption(value, optionName) {
+  if (!value) return {};
+
+  /** @type {unknown} */
+  let parsed;
+  try {
+    parsed = JSON.parse(value);
+  } catch (error) {
+    throw new Error(`${optionName} must be valid JSON`);
+  }
+
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+    throw new Error(`${optionName} must be a JSON object`);
+  }
+
+  if ('args' in parsed) {
+    const args = /** @type {{ args?: unknown }} */ (parsed).args;
+    if (!Array.isArray(args) || !args.every((item) => typeof item === 'string')) {
+      throw new Error(`${optionName}.args must be an array of strings`);
+    }
+  }
+
+  return /** @type {Record<string, unknown>} */ (parsed);
 }
 
 /**

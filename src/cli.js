@@ -60,6 +60,7 @@ export { browserPointFromMouse, formatHeader, formatTextPanel, headerActionFromM
  * @typedef {object} CliOptions
  * @property {boolean | 'auto'} altScreen
  * @property {string} browserChannel
+ * @property {Record<string, unknown>} browserLaunchOptions
  * @property {string} browserPath
  * @property {CellOption} cell
  * @property {boolean} clearEachFrame
@@ -74,6 +75,7 @@ export { browserPointFromMouse, formatHeader, formatTextPanel, headerActionFromM
  * @property {number} intervalMs
  * @property {number} keyScrollPixels
  * @property {string} locale
+ * @property {string} playwrightPackage
  * @property {string} profileDir
  * @property {RendererOption} renderer
  * @property {number} reservedRows
