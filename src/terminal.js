@@ -13,6 +13,8 @@ export class TerminalSession {
     this.output = output;
     this.keyQueue = [];
     this.pendingReads = [];
+    this.inputBuffer = '';
+    this.mouseTrackingActive = false;
     this.rawModeActive = false;
     this.terminalStarted = false;
     this.altScreenActive = false;
@@ -47,11 +49,13 @@ export class TerminalSession {
       this.activeInput.resume();
       this.activeInput.on('data', this.onData);
       this.rawModeActive = true;
+      this.enableMouseTracking();
     }
   }
 
   stop() {
     this.resolvePending('');
+    this.disableMouseTracking();
     if (this.rawModeActive) {
       this.activeInput?.off('data', this.onData);
       this.activeInput?.setRawMode(false);
@@ -73,19 +77,87 @@ export class TerminalSession {
   layout({ cols, rows, reservedRows, cell }) {
     const rowCount = positiveInteger(rows) || positiveInteger(this.output.rows) || positiveInteger(process.env.LINES) || 24;
     const colCount = positiveInteger(cols) || positiveInteger(this.output.columns) || positiveInteger(process.env.COLUMNS) || 80;
-    const cellWidth = cell.width || 10;
-    const cellHeight = cell.height || 20;
+    const measuredCell = cell.mode === 'auto' ? this.measuredCell : undefined;
+    const cellWidth = measuredCell?.width || cell.width || 10;
+    const cellHeight = measuredCell?.height || cell.height || 20;
     const imageRows = rowCount > reservedRows + 4 ? rowCount - reservedRows : rowCount;
+    const viewportWidth = Math.max(1, Math.round(colCount * cellWidth));
+    const viewportHeight = Math.max(1, Math.round(imageRows * cellHeight));
     this.width = colCount;
     return {
-      cellHeight,
-      cellWidth,
+      cellHeight: viewportHeight / imageRows,
+      cellPixelRatio: measuredCell?.pixelRatio || 1,
+      cellWidth: viewportWidth / colCount,
       cols: colCount,
       imageRows,
       rows: rowCount,
-      viewportHeight: imageRows * cellHeight,
-      viewportWidth: colCount * cellWidth
+      viewportHeight,
+      viewportWidth
     };
+  }
+
+  async detectCellSize({ cell, timeoutMs = 120 } = {}) {
+    if (cell?.mode !== 'auto' || !this.isTerminalDisplay || !this.activeInput) return undefined;
+
+    const rows = positiveInteger(this.output.rows) || positiveInteger(process.env.LINES);
+    const cols = positiveInteger(this.output.columns) || positiveInteger(process.env.COLUMNS);
+    if (!rows || !cols) return undefined;
+
+    const pixels = await this.queryTextAreaPixels(timeoutMs);
+    if (!pixels) return undefined;
+
+    this.measuredCell = measuredCellSize({
+      cols,
+      fallbackHeight: cell.height,
+      fallbackWidth: cell.width,
+      height: pixels.height,
+      rows,
+      width: pixels.width
+    });
+    return this.measuredCell;
+  }
+
+  async queryTextAreaPixels(timeoutMs) {
+    const input = this.activeInput;
+    const mouseWasActive = this.mouseTrackingActive;
+    this.disableMouseTracking();
+    if (this.rawModeActive) {
+      input.off('data', this.onData);
+    }
+
+    let timer;
+    let onData;
+    try {
+      return await new Promise((resolve) => {
+        let buffer = '';
+        const finish = (value) => {
+          clearTimeout(timer);
+          input.off('data', onData);
+          resolve(value);
+        };
+        onData = (chunk) => {
+          buffer += chunk.toString('utf8');
+          const match = buffer.match(/\x1b\[4;([0-9]+);([0-9]+)t/);
+          if (match) {
+            finish({
+              height: Number.parseInt(match[1], 10),
+              width: Number.parseInt(match[2], 10)
+            });
+          }
+        };
+        input.on('data', onData);
+        this.output.write('\x1b[14t');
+        timer = setTimeout(() => finish(undefined), timeoutMs);
+      });
+    } finally {
+      input.off('data', onData);
+      if (this.rawModeActive) {
+        input.on('data', this.onData);
+      }
+      if (mouseWasActive) {
+        this.enableMouseTracking();
+      }
+    }
   }
 
   render(imageOutput, status, footer) {
@@ -95,16 +167,20 @@ export class TerminalSession {
     } else {
       this.output.write('\x1b[H');
     }
-    this.output.write(`\x1b[2K${status}\n`);
     this.output.write(imageOutput);
     if (!imageOutput.endsWith('\n')) this.output.write('\n');
     this.output.write('\x1b[J');
     const row = positiveInteger(this.output.rows) || 24;
-    this.output.write(`\x1b[${row};1H\x1b[2K${footer}`);
+    const statusRow = Math.max(1, row - 1);
+    this.output.write(`\x1b[${statusRow};1H\x1b[2K${status}`);
+    if (row > 1) {
+      this.output.write(`\x1b[${row};1H\x1b[2K${footer}`);
+    }
   }
 
   async prompt(label) {
     if (!this.isTerminalDisplay || !this.activeInput) return '';
+    this.disableMouseTracking();
     if (this.rawModeActive) {
       this.activeInput.off('data', this.onData);
       this.activeInput.setRawMode(false);
@@ -114,19 +190,51 @@ export class TerminalSession {
     const row = positiveInteger(this.output.rows) || 24;
     this.output.write(`\x1b[${row};1H\x1b[2K${label}`);
     this.output.write('\x1b[?25h');
-    const readline = createInterface({ input: this.activeInput, output: this.output, terminal: true });
+    const queuedInput = this.takeQueuedPromptInput();
+    let readline;
     let answer = '';
     try {
-      answer = await readline.question('');
+      if (queuedInput.complete) {
+        answer = queuedInput.text;
+        this.output.write(`${answer}\n`);
+      } else {
+        readline = createInterface({ input: this.activeInput, output: this.output, terminal: true });
+        if (queuedInput.text) readline.write(queuedInput.text);
+        answer = await readline.question('');
+      }
     } finally {
-      readline.close();
+      readline?.close();
       this.output.write('\x1b[?25l');
       this.activeInput.setRawMode(true);
       this.activeInput.resume();
       this.activeInput.on('data', this.onData);
       this.rawModeActive = true;
+      this.enableMouseTracking();
     }
     return answer;
+  }
+
+  takeQueuedPromptInput() {
+    let text = '';
+    let consumed = 0;
+    for (const value of this.keyQueue) {
+      if (typeof value !== 'string') break;
+      consumed += 1;
+      if (value === '\r' || value === '\n') {
+        this.keyQueue.splice(0, consumed);
+        return { complete: true, text };
+      }
+      if (value === '\b' || value === '\x7f') {
+        text = text.slice(0, -1);
+      } else {
+        text += value;
+      }
+    }
+
+    if (consumed > 0) {
+      this.keyQueue.splice(0, consumed);
+    }
+    return { complete: false, text };
   }
 
   readKey(timeoutMs) {
@@ -143,15 +251,31 @@ export class TerminalSession {
   }
 
   handleData(chunk) {
-    const text = chunk.toString('utf8');
-    for (const char of text) {
-      if (this.pendingReads.length > 0) {
-        const pending = this.pendingReads.shift();
-        clearTimeout(pending.timer);
-        pending.resolve(char);
-      } else {
-        this.keyQueue.push(char);
+    this.inputBuffer += chunk.toString('utf8');
+    while (this.inputBuffer.length > 0) {
+      const mouse = parseSgrMouse(this.inputBuffer);
+      if (mouse) {
+        this.emitInput(mouse.event);
+        this.inputBuffer = this.inputBuffer.slice(mouse.length);
+        continue;
       }
+
+      if (isPotentialSgrMousePrefix(this.inputBuffer)) {
+        break;
+      }
+
+      this.emitInput(this.inputBuffer[0]);
+      this.inputBuffer = this.inputBuffer.slice(1);
+    }
+  }
+
+  emitInput(value) {
+    if (this.pendingReads.length > 0) {
+      const pending = this.pendingReads.shift();
+      clearTimeout(pending.timer);
+      pending.resolve(value);
+    } else {
+      this.keyQueue.push(value);
     }
   }
 
@@ -179,9 +303,88 @@ export class TerminalSession {
       return undefined;
     }
   }
+
+  enableMouseTracking() {
+    if (this.mouseTrackingActive || !this.isTerminalDisplay) return;
+    this.output.write('\x1b[?1000;1006h');
+    this.mouseTrackingActive = true;
+  }
+
+  disableMouseTracking() {
+    if (!this.mouseTrackingActive || !this.isTerminalDisplay) return;
+    this.output.write('\x1b[?1000;1002;1006;1016l');
+    this.mouseTrackingActive = false;
+  }
+}
+
+function parseSgrMouse(text) {
+  const match = text.match(/^\x1b\[<(\d+);(\d+);(\d+)([mM])/);
+  if (!match) return undefined;
+
+  const code = Number.parseInt(match[1], 10);
+  const x = Number.parseInt(match[2], 10);
+  const y = Number.parseInt(match[3], 10);
+  const final = match[4];
+  const lowButton = code & 0b11;
+  const drag = (code & 32) !== 0;
+  const wheel = (code & 64) !== 0;
+
+  let button = ['left', 'middle', 'right', 'none'][lowButton] || 'none';
+  let action = final === 'm' || lowButton === 3 ? 'release' : drag ? 'drag' : 'press';
+  if (wheel) {
+    button = lowButton === 0 ? 'wheelUp' : lowButton === 1 ? 'wheelDown' : 'wheel';
+    action = 'wheel';
+  }
+
+  return {
+    event: {
+      action,
+      button,
+      rawButton: code,
+      type: 'mouse',
+      x,
+      y
+    },
+    length: match[0].length
+  };
+}
+
+function isPotentialSgrMousePrefix(text) {
+  return /^\x1b(?:\[|\[<\d*(?:;\d*){0,2})?$/.test(text);
 }
 
 function positiveInteger(value) {
   const number = Number(value);
   return Number.isInteger(number) && number > 0 ? number : 0;
+}
+
+export function measuredCellSize({ cols, fallbackHeight = 20, fallbackWidth = 10, height, rows, width }) {
+  const colCount = positiveInteger(cols);
+  const rowCount = positiveInteger(rows);
+  const pixelWidth = positiveInteger(width);
+  const pixelHeight = positiveInteger(height);
+  if (!colCount || !rowCount || !pixelWidth || !pixelHeight) return undefined;
+  const physicalWidth = pixelWidth / colCount;
+  const physicalHeight = pixelHeight / rowCount;
+  const pixelRatio = inferCellPixelRatio({
+    fallbackHeight,
+    fallbackWidth,
+    physicalHeight,
+    physicalWidth
+  });
+  return {
+    height: Math.max(1, physicalHeight / pixelRatio),
+    physicalHeight,
+    physicalWidth,
+    pixelRatio,
+    width: Math.max(1, physicalWidth / pixelRatio)
+  };
+}
+
+function inferCellPixelRatio({ fallbackHeight, fallbackWidth, physicalHeight, physicalWidth }) {
+  const widthRatio = physicalWidth / (positiveInteger(fallbackWidth) || 10);
+  const heightRatio = physicalHeight / (positiveInteger(fallbackHeight) || 20);
+  const ratio = Math.max(widthRatio, heightRatio);
+  if (ratio < 1.5) return 1;
+  return Math.max(1, Math.min(4, Math.round(ratio)));
 }

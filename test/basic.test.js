@@ -1,16 +1,137 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { mkdtempSync, rmSync } from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { detectRenderer, detectRendererFromSignals, formatTextPanel, parseCommandArgs } from '../src/cli.js';
+import {
+  controlCommandFromArgs,
+  createControlServer,
+  parseControlArgs,
+  sendControlCommand
+} from '../src/control.js';
 import { parseArgs } from '../src/options.js';
 import { renderIterm2 } from '../src/renderers/iterm2.js';
-import { renderKitty } from '../src/renderers/kitty.js';
+import { renderKitty, renderKittyCleanup } from '../src/renderers/kitty.js';
+import { measuredCellSize, TerminalSession } from '../src/terminal.js';
 
 test('parseArgs handles smoke options', () => {
   const options = parseArgs(['examples/demo.html', '--once', '--no-display', '--cols', '80', '--rows', '24']);
   assert.equal(options.target, 'examples/demo.html');
   assert.equal(options.frames, 1);
+  assert.equal(options.backend, 'direct');
   assert.equal(options.display, false);
   assert.equal(options.cols, 80);
   assert.equal(options.rows, 24);
+  assert.equal(options.keyScrollPixels, 240);
+  assert.equal(options.wheelScrollPixels, 100);
+});
+
+test('parseArgs handles scroll amounts', () => {
+  const options = parseArgs(['examples/demo.html', '--wheel-scroll', '180', '--key-scroll', '360']);
+  assert.equal(options.wheelScrollPixels, 180);
+  assert.equal(options.keyScrollPixels, 360);
+});
+
+test('parseArgs can opt into direct backend', () => {
+  const options = parseArgs(['https://example.com', '--backend', 'direct']);
+  assert.equal(options.backend, 'direct');
+});
+
+test('parseArgs handles playwright-cli backend options', () => {
+  const options = parseArgs([
+    'https://example.com',
+    '--backend',
+    'playwright-cli',
+    '--session',
+    'tb',
+    '--playwright-browser',
+    'chromium',
+    '--playwright-cli',
+    '/tmp/playwright-cli',
+    '--close-playwright-session'
+  ]);
+  assert.equal(options.backend, 'playwright-cli');
+  assert.equal(options.playwrightSession, 'tb');
+  assert.equal(options.playwrightBrowser, 'chromium');
+  assert.equal(options.playwrightCli, '/tmp/playwright-cli');
+  assert.equal(options.closePlaywrightSession, true);
+});
+
+test('parseCommandArgs handles quoted command arguments', () => {
+  assert.deepEqual(parseCommandArgs('e1 "hello world" --submit'), ['e1', 'hello world', '--submit']);
+  assert.deepEqual(parseCommandArgs("e2 'single quoted'"), ['e2', 'single quoted']);
+  assert.deepEqual(parseCommandArgs('100 200 right'), ['100', '200', 'right']);
+});
+
+test('parseControlArgs keeps command flags and negative values intact', () => {
+  const options = parseControlArgs(['-s=tb', 'mousewheel', '0', '-600']);
+  assert.equal(options.sessionName, 'tb');
+  assert.deepEqual(options.commandArgs, ['mousewheel', '0', '-600']);
+});
+
+test('controlCommandFromArgs preserves arguments with spaces', () => {
+  assert.equal(
+    controlCommandFromArgs(['eval', 'el => el.textContent', 'e5']),
+    'eval "el => el.textContent" e5'
+  );
+});
+
+test('control server can receive an external command', async (context) => {
+  const directory = mkdtempSync(path.join(os.tmpdir(), 'term-browser-control-'));
+  const socketPath = path.join(directory, 'tb.sock');
+  let server;
+  try {
+    server = await createControlServer({
+      onCommand: async (command) => ({ message: 'ok', output: `got ${command}` }),
+      sessionName: 'tb',
+      socketPath
+    });
+  } catch (error) {
+    rmSync(directory, { recursive: true, force: true });
+    if (error?.code === 'EPERM') {
+      context.skip('Unix domain sockets are not permitted in this sandbox');
+      return;
+    }
+    throw error;
+  }
+
+  try {
+    const response = await sendControlCommand({
+      command: 'snapshot --boxes',
+      sessionName: 'tb',
+      socketPath
+    });
+    assert.equal(response.output, 'got snapshot --boxes');
+  } finally {
+    await server.close();
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
+
+test('formatTextPanel overwrites the full terminal line width', () => {
+  assert.equal(
+    formatTextPanel('short\nthis line is long', { cols: 8, imageRows: 3 }),
+    'short   \nthis ...\n'
+  );
+});
+
+test('detectRenderer detects kitty-capable terminals from direct and tmux signals', () => {
+  assert.equal(detectRendererFromSignals(['xterm-kitty']), 'kitty');
+  assert.equal(detectRendererFromSignals(['xterm-ghostty']), 'kitty');
+  assert.equal(detectRenderer({
+    env: { TERM: 'tmux-256color', TMUX: '/tmp/tmux.sock' },
+    tmuxSignals: ['xterm-kitty']
+  }), 'kitty');
+  assert.equal(detectRenderer({
+    env: { TERM: 'tmux-256color', TMUX: '/tmp/tmux.sock' },
+    tmuxSignals: ['xterm-ghostty']
+  }), 'kitty');
+});
+
+test('detectRenderer falls back to iTerm2 and block', () => {
+  assert.equal(detectRendererFromSignals(['iTerm.app', 'xterm-256color']), 'iterm2');
+  assert.equal(detectRendererFromSignals(['tmux-256color']), 'block');
 });
 
 test('parseArgs rejects sixel later but accepts it as a renderer option', () => {
@@ -20,6 +141,152 @@ test('parseArgs rejects sixel later but accepts it as a renderer option', () => 
 
 test('renderer escape output is generated from a buffer', async () => {
   const buffer = Buffer.from('not-a-real-png');
-  assert.match(await renderKitty(buffer, { cols: 80, rows: 20 }), /^\x1b_Ga=T,f=100,t=d,c=80,r=20,m=0;/);
+  assert.match(await renderKitty(buffer, { cols: 80, imageId: 42, rows: 20 }), /^\x1b_Ga=T,f=100,t=d,z=-1,i=42,p=1,q=2,c=80,r=20,C=1,m=0;/);
   assert.match(await renderIterm2(buffer, { cols: 80, rows: 20 }), /^\x1b]1337;File=inline=1;width=80;height=20;/);
 });
+
+test('kitty renderer can wrap graphics commands for tmux passthrough', async () => {
+  const output = await renderKitty(Buffer.from('abc'), { cols: 2, imageId: 42, rows: 1, passthrough: 'tmux' });
+  assert.equal(output, `\x1bPtmux;\x1b\x1b_Ga=T,f=100,t=d,i=42,p=1,q=2,U=1,c=2,r=1,m=0;YWJj\x1b\x1b\\\x1b\\\x1b[38;2;0;0;42m${String.fromCodePoint(0x10eeee)}${String.fromCodePoint(0x0305)}${String.fromCodePoint(0x10eeee)}\x1b[39m\n`);
+});
+
+test('kitty renderer uses one row diacritic per placeholder row', async () => {
+  const output = await renderKitty(Buffer.from('abc'), { cols: 3, imageId: 0x123456, rows: 2, passthrough: 'tmux' });
+  assert.match(output, new RegExp(`\\x1b\\[38;2;18;52;86m${String.fromCodePoint(0x10eeee)}${String.fromCodePoint(0x0305)}${String.fromCodePoint(0x10eeee)}${String.fromCodePoint(0x10eeee)}\\x1b\\[39m\\n`));
+  assert.match(output, new RegExp(`\\x1b\\[38;2;18;52;86m${String.fromCodePoint(0x10eeee)}${String.fromCodePoint(0x030d)}${String.fromCodePoint(0x10eeee)}${String.fromCodePoint(0x10eeee)}\\x1b\\[39m\\n`));
+});
+
+test('kitty tmux placeholder cleanup runs after new placeholders', async () => {
+  const output = await renderKitty(Buffer.from('abc'), {
+    cleanupImageId: 41,
+    cols: 2,
+    imageId: 42,
+    rows: 1,
+    passthrough: 'tmux'
+  });
+  const placeholderIndex = output.indexOf(String.fromCodePoint(0x10eeee));
+  const cleanupIndex = output.indexOf('\x1bPtmux;\x1b\x1b_Ga=d,d=I,i=41,q=2');
+  assert.ok(placeholderIndex > 0);
+  assert.ok(cleanupIndex > placeholderIndex);
+});
+
+test('kitty renderer can delete images by id', () => {
+  assert.equal(renderKittyCleanup({ imageId: 42 }), '\x1b_Ga=d,d=I,i=42,q=2\x1b\\');
+});
+
+test('terminal render writes image before status text', () => {
+  const writes = [];
+  const output = {
+    columns: 80,
+    rows: 24,
+    isTTY: true,
+    write(value) {
+      writes.push(value);
+    }
+  };
+  const terminal = new TerminalSession({
+    altScreen: false,
+    clearEachFrame: false,
+    console: false,
+    display: true,
+    frames: 0,
+    input: {},
+    output
+  });
+  terminal.render('IMAGE\n', 'STATUS', 'FOOTER');
+  assert.equal(writes[0], '\x1b[H');
+  assert.equal(writes[1], 'IMAGE\n');
+  assert.equal(writes.join('').includes('\x1b[2KSTATUS\nIMAGE'), false);
+});
+
+test('terminal auto cell size can use measured terminal pixels', () => {
+  const normalDpi = measuredCellSize({ cols: 80, rows: 24, width: 640, height: 408 });
+  assert.equal(normalDpi.width, 8);
+  assert.equal(normalDpi.height, 17);
+  assert.equal(normalDpi.pixelRatio, 1);
+
+  const highDpi = measuredCellSize({ cols: 80, rows: 24, width: 1280, height: 816 });
+  assert.equal(highDpi.width, 8);
+  assert.equal(highDpi.height, 17);
+  assert.equal(highDpi.pixelRatio, 2);
+
+  const terminal = createInputTerminal();
+  terminal.measuredCell = { width: 8, height: 17 };
+  const layout = terminal.layout({
+    cell: { mode: 'auto', width: 10, height: 20 },
+    cols: 80,
+    reservedRows: 2,
+    rows: 24
+  });
+  assert.equal(layout.viewportWidth, 640);
+  assert.equal(layout.viewportHeight, 374);
+});
+
+test('terminal parses SGR mouse press input', async () => {
+  const terminal = createInputTerminal();
+  terminal.handleData(Buffer.from('\x1b[<0;10;5M'));
+
+  assert.deepEqual(await terminal.readKey(0), {
+    action: 'press',
+    button: 'left',
+    rawButton: 0,
+    type: 'mouse',
+    x: 10,
+    y: 5
+  });
+});
+
+test('terminal parses fragmented SGR mouse wheel input', async () => {
+  const terminal = createInputTerminal();
+  terminal.handleData(Buffer.from('\x1b[<6'));
+  assert.equal(terminal.keyQueue.length, 0);
+
+  terminal.handleData(Buffer.from('5;4;3M'));
+  assert.deepEqual(await terminal.readKey(0), {
+    action: 'wheel',
+    button: 'wheelDown',
+    rawButton: 65,
+    type: 'mouse',
+    x: 4,
+    y: 3
+  });
+});
+
+test('terminal prompt can consume command text batched after prompt key', () => {
+  const terminal = createInputTerminal();
+  terminal.keyQueue.push(...'snapshot --boxes', '\r');
+
+  assert.deepEqual(terminal.takeQueuedPromptInput(), {
+    complete: true,
+    text: 'snapshot --boxes'
+  });
+  assert.equal(terminal.keyQueue.length, 0);
+});
+
+test('terminal prompt can prefill incomplete queued command text', () => {
+  const terminal = createInputTerminal();
+  terminal.keyQueue.push(...'snapshot');
+
+  assert.deepEqual(terminal.takeQueuedPromptInput(), {
+    complete: false,
+    text: 'snapshot'
+  });
+  assert.equal(terminal.keyQueue.length, 0);
+});
+
+function createInputTerminal() {
+  return new TerminalSession({
+    altScreen: false,
+    clearEachFrame: false,
+    console: false,
+    display: false,
+    frames: 0,
+    input: {},
+    output: {
+      columns: 80,
+      rows: 24,
+      isTTY: false,
+      write() {}
+    }
+  });
+}

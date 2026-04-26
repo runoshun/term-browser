@@ -16,8 +16,11 @@ bin/term-browser examples/demo.html --renderer block
   `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH` and `CHROME_PATH`, then
   `~/.cache/ms-playwright`, then common system commands.
 
-The runtime uses `playwright-core` directly. It does not call `playwright-cli`,
-and it does not call `timg`.
+The default runtime uses direct `playwright-core` for faster screenshots. It
+exposes a small `playwright-cli`-style command subset through external
+`term-browser cmd` control and the interactive `:` prompt. Use
+`--backend playwright-cli` only when a real named `playwright-cli` session is
+needed. The CLI does not call `timg`.
 
 ## Usage
 
@@ -31,21 +34,36 @@ Useful flags:
 - `--once`: render one frame and exit.
 - `--frames 3`: render a fixed number of frames.
 - `--cols 100 --rows 30`: override terminal size detection.
-- `--cell auto`: use the default 10x20 CSS pixels per terminal cell. Use
+- `--cell auto`: query the terminal text area size and derive CSS pixels per
+  terminal cell, falling back to 10x20 if the terminal does not answer. Use
   `--cell 10x20` to force a value.
-- `--renderer auto|kitty|iterm2|block|sixel`: choose output renderer. `sixel`
-  is intentionally unsupported and returns a clear error.
+- `--wheel-scroll 100`: CSS pixels per terminal mouse wheel event.
+- `--key-scroll 240`: CSS pixels per `j` / `k` scroll.
+- `--renderer auto|kitty|iterm2|block|sixel`: choose output renderer. `auto`
+  detects kitty/ghostty, including the current tmux client when possible.
+  `sixel` is intentionally unsupported and returns a clear error.
+- `--backend direct|playwright-cli`: use direct Node Playwright, or drive a
+  named `playwright-cli` session.
+- `--session tb`: session name for external `term-browser cmd` control. The
+  `playwright-cli` backend uses the same name.
+- `--control-socket /tmp/tb.sock`: override the Unix domain socket used by
+  external `term-browser cmd` control.
+- `--playwright-browser chromium`: browser passed to `playwright-cli open`.
+- `--close-playwright-session`: close the shared `playwright-cli` session when
+  term-browser exits. By default the session is left running for external tools.
 - `--alt-screen` / `--no-alt-screen`: control alternate-screen rendering.
 - `--clear-each-frame`: clear the screen before every frame.
 - `--no-console`: disable keyboard controls.
 - `--no-display`: capture screenshots and print metadata only.
 
-## Keyboard Console
+## Keyboard And Mouse Console
 
 When stdin/stdout are attached to a terminal, the display loop accepts a small
-keyboard console:
+keyboard and mouse console:
 
 - `q`: quit.
+- Left click: click the page at the terminal cell position.
+- Mouse wheel: scroll down/up.
 - `o`: open an address prompt.
 - `:`: open the command prompt.
 - `j` / `k`: scroll down/up.
@@ -58,16 +76,72 @@ Command prompt examples:
 
 ```text
 :open https://example.com
+:snapshot --boxes
+:click e5
+:fill e8 "search text" --submit
+:type "more text"
+:press Enter
 :scroll 900
 :reload
 :back
 :forward
+:eval "el => el.textContent" e5
+:run-code async page => page.url()
 :js document.title
 :quit
 ```
 
 Local HTML files are served through a temporary `127.0.0.1` HTTP server instead
 of `file://`, so local smoke tests and browser navigation use the same path.
+
+## AI Operation
+
+The fast path is to start term-browser with a session name, then operate it from
+another process with `term-browser cmd`. This is the intended interface for an
+AI agent:
+
+```bash
+bin/term-browser https://example.com --session tb
+bin/term-browser cmd --session tb snapshot --boxes
+bin/term-browser cmd --session tb click e5
+bin/term-browser cmd --session tb fill e8 "search text" --submit
+bin/term-browser cmd --session tb eval "el => el.textContent" e5
+bin/term-browser cmd --session tb --json eval "() => location.href"
+bin/term-browser cmd --session tb quit
+```
+
+The same commands are also available through the interactive `:` prompt. They
+intentionally resemble common `playwright-cli` operations:
+
+```text
+:snapshot [target] [--depth N] [--boxes]
+:click <target|x,y|x y> [button]
+:dblclick <target> [button]
+:hover <target>
+:fill <target> <text> [--submit]
+:type <text>
+:press <key>
+:check <target>
+:uncheck <target>
+:select <target> <value>
+:eval <expression-or-function> [target]
+:run-code <async page => ...>
+```
+
+`snapshot` returns refs such as `e5` that can be reused by `click`, `fill`,
+`hover`, `eval`, and related commands. `run-code` executes a function with the
+Playwright `page` object as its argument.
+
+By default the control socket is derived from the session name under the user's
+runtime/tmp directory. Use `--control-socket` on both the browser process and
+`cmd` process if a fixed path is needed.
+
+If an external process must operate the browser with the actual
+`playwright-cli`, opt into the slower backend:
+
+```bash
+bin/term-browser https://example.com --backend playwright-cli --session tb
+```
 
 ## Renderer Support
 
@@ -77,6 +151,20 @@ of `file://`, so local smoke tests and browser navigation use the same path.
 | `iterm2` | Supported | Emits iTerm2 inline image escape output. |
 | `block` | Supported | Decodes PNG with pure JS and renders ANSI truecolor half blocks. |
 | `sixel` | Not supported | Fails early with an explicit unsupported-renderer error. |
+
+When running inside tmux, `auto` checks the current tmux client's outer terminal
+name, so kitty and ghostty should select the kitty renderer automatically in
+normal sessions. tmux still needs passthrough enabled:
+
+```tmux
+set -g allow-passthrough on
+```
+
+For tmux TTY rendering, the kitty renderer uses Unicode placeholders so the
+image is anchored to the tmux pane instead of the outer terminal cursor. This
+requires kitty 0.28.0 or newer.
+
+If tmux cannot report the outer terminal, use `--renderer kitty` explicitly.
 
 Renderer output can be captured without a TTY:
 
