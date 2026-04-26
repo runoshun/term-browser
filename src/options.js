@@ -9,9 +9,9 @@ Options:
   --cols <count>             Override terminal columns.
   --rows <count>             Override terminal rows.
   --cell <width>x<height>    Terminal cell size in CSS pixels. Default: auto.
-  --reserved-rows <count>    Rows kept for status/console text. Default: 2.
+  --reserved-rows <count>    Rows kept for header/footer chrome. Default: 2.
   --wheel-scroll <pixels>    Pixels per terminal mouse wheel event. Default: 100.
-  --key-scroll <pixels>      Pixels per j/k key scroll. Default: 240.
+  --key-scroll <pixels>      Pixels per j/k/h/l key scroll. Default: 240.
   --renderer <name>          auto, kitty, iterm2, block, or sixel. Default: auto.
   --backend <name>           direct or playwright-cli. Default: direct.
   --session <name>           term-browser control session name. Default: term-browser.
@@ -27,13 +27,21 @@ Options:
   -h, --help                 Show this help.
 
 Commands:
+  Header < / >               Go back/forward.
+  Header address bar         Click to edit the current address.
   Left click                 Click the page at the terminal cell position.
   Mouse wheel                Scroll down/up.
-  o                          Open address prompt.
+  o                          Edit the header address bar.
   :                          Open command prompt: open, snapshot, click, fill,
                              type, press, scroll, reload, back, forward,
                              eval, run-code, js, quit.
-  j / k                      Scroll down/up.
+  i                          Enter input mode.
+  j / k / h / l              Scroll down/up/left/right.
+  g / G                      Scroll to top/bottom.
+  Ctrl-f / Ctrl-b            Scroll down/up by half a screen.
+  Ctrl-o / Ctrl-l            Go back/forward.
+  Enter/Space/Esc/Backspace/Delete
+                             Pass the key through to the page.
   b / f                      Go back/forward.
   r / R                      Redraw/reload.
   q                          Quit.

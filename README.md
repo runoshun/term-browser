@@ -37,8 +37,9 @@ Useful flags:
 - `--cell auto`: query the terminal text area size and derive CSS pixels per
   terminal cell, falling back to 10x20 if the terminal does not answer. Use
   `--cell 10x20` to force a value.
+- `--reserved-rows 2`: terminal rows kept for the header and footer.
 - `--wheel-scroll 100`: CSS pixels per terminal mouse wheel event.
-- `--key-scroll 240`: CSS pixels per `j` / `k` scroll.
+- `--key-scroll 240`: CSS pixels per `j` / `k` / `h` / `l` scroll.
 - `--renderer auto|kitty|iterm2|block|sixel`: choose output renderer. `auto`
   detects kitty/ghostty, including the current tmux client when possible.
   `sixel` is intentionally unsupported and returns a clear error.
@@ -62,11 +63,20 @@ When stdin/stdout are attached to a terminal, the display loop accepts a small
 keyboard and mouse console:
 
 - `q`: quit.
-- Left click: click the page at the terminal cell position.
+- Header `<` / `>`: go back/forward.
+- Header address bar: click to edit the current address.
+- Left click in the page: click the page at the terminal cell position.
 - Mouse wheel: scroll down/up.
-- `o`: open an address prompt.
+- `o`: edit the header address bar.
 - `:`: open the command prompt.
-- `j` / `k`: scroll down/up.
+- `i`: enter input mode. Text keys are sent to the page; `Esc` is sent to the
+  page and returns to normal mode.
+- `j` / `k` / `h` / `l`: scroll down/up/left/right.
+- `g` / `G`: scroll to top/bottom.
+- `Ctrl-f` / `Ctrl-b`: scroll down/up by half a screen.
+- `Ctrl-o` / `Ctrl-l`: go back/forward.
+- `Enter` / `Space` / `Esc` / `Backspace` / `Delete`: pass the key through to
+  the page.
 - `b` / `f`: go back/forward.
 - `r`: redraw now.
 - `R`: reload the page.

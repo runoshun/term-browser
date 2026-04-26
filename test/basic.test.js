@@ -3,7 +3,18 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, rmSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { detectRenderer, detectRendererFromSignals, formatTextPanel, parseCommandArgs } from '../src/cli.js';
+import {
+  browserPointFromMouse,
+  browserKeyForTerminalInput,
+  detectRenderer,
+  detectRendererFromSignals,
+  formatHeader,
+  formatTextPanel,
+  headerActionFromMouse,
+  isTransientCaptureError,
+  isTextInputKey,
+  parseCommandArgs
+} from '../src/cli.js';
 import {
   controlCommandFromArgs,
   createControlServer,
@@ -174,7 +185,7 @@ test('kitty renderer can delete images by id', () => {
   assert.equal(renderKittyCleanup({ imageId: 42 }), '\x1b_Ga=d,d=I,i=42,q=2\x1b\\');
 });
 
-test('terminal render writes image before status text', () => {
+test('terminal render writes header before image and footer at bottom', () => {
   const writes = [];
   const output = {
     columns: 80,
@@ -193,10 +204,13 @@ test('terminal render writes image before status text', () => {
     input: {},
     output
   });
-  terminal.render('IMAGE\n', 'STATUS', 'FOOTER');
+  terminal.render('IMAGE\n', 'HEADER', 'FOOTER', { footerRows: 1, headerRows: 1 });
   assert.equal(writes[0], '\x1b[H');
-  assert.equal(writes[1], 'IMAGE\n');
-  assert.equal(writes.join('').includes('\x1b[2KSTATUS\nIMAGE'), false);
+  assert.equal(writes[1], '\x1b[1;1H\x1b[2KHEADER');
+  assert.equal(writes[2], '\x1b[2;1H');
+  assert.equal(writes[3], 'IMAGE');
+  assert.equal(writes.join('').includes('IMAGE\n\x1b[J'), false);
+  assert.equal(writes.join('').includes('\x1b[24;1H\x1b[2KFOOTER'), true);
 });
 
 test('terminal auto cell size can use measured terminal pixels', () => {
@@ -220,6 +234,43 @@ test('terminal auto cell size can use measured terminal pixels', () => {
   });
   assert.equal(layout.viewportWidth, 640);
   assert.equal(layout.viewportHeight, 374);
+  assert.equal(layout.headerRows, 1);
+  assert.equal(layout.footerRows, 1);
+  assert.equal(layout.imageTop, 1);
+});
+
+test('mouse hit testing separates header controls from page coordinates', () => {
+  const frame = {
+    layout: {
+      cols: 80,
+      headerRows: 1,
+      imageRows: 22,
+      imageTop: 1,
+      viewportHeight: 440,
+      viewportWidth: 800
+    }
+  };
+
+  assert.equal(headerActionFromMouse({ x: 2, y: 1 }, frame), 'back');
+  assert.equal(headerActionFromMouse({ x: 6, y: 1 }, frame), 'forward');
+  assert.equal(headerActionFromMouse({ x: 10, y: 1 }, frame), 'address');
+  assert.equal(headerActionFromMouse({ x: 10, y: 2 }, frame), '');
+  assert.deepEqual(browserPointFromMouse({ x: 1, y: 2 }, frame), { x: 5, y: 10 });
+  assert.equal(browserPointFromMouse({ x: 1, y: 1 }, frame), undefined);
+});
+
+test('header address editing renders draft with cursor at the end', () => {
+  const text = 'https://example.com';
+  const header = formatHeader({
+    addressEdit: { cursor: text.length, text },
+    pageUrl: 'https://old.example',
+    width: 32
+  });
+  const visible = stripAnsi(header);
+
+  assert.equal(visible.length, 32);
+  assert.equal(visible.includes(text), true);
+  assert.match(header, /\x1b\[48;5;250m\x1b\[38;5;16m \x1b\[0m/);
 });
 
 test('terminal parses SGR mouse press input', async () => {
@@ -250,6 +301,57 @@ test('terminal parses fragmented SGR mouse wheel input', async () => {
     x: 4,
     y: 3
   });
+});
+
+test('terminal parses special key escape sequences', async () => {
+  const terminal = createInputTerminal();
+  terminal.handleData(Buffer.from('\x1b[3~\x1b[5~\x1b[6~'));
+
+  assert.equal(await terminal.readKey(0), 'Delete');
+  assert.equal(await terminal.readKey(0), 'PageUp');
+  assert.equal(await terminal.readKey(0), 'PageDown');
+});
+
+test('terminal parses fragmented special key escape sequences', async () => {
+  const terminal = createInputTerminal();
+  terminal.handleData(Buffer.from('\x1b[3'));
+  assert.equal(terminal.keyQueue.length, 0);
+
+  terminal.handleData(Buffer.from('~'));
+  assert.equal(await terminal.readKey(0), 'Delete');
+});
+
+test('terminal emits standalone escape for pass-through handling', async () => {
+  const terminal = createInputTerminal();
+  terminal.handleData(Buffer.from('\x1b'));
+
+  assert.equal(await terminal.readKey(0), '\x1b');
+});
+
+test('browser key mapping handles pass-through and text input keys', () => {
+  assert.equal(browserKeyForTerminalInput('\r'), 'Enter');
+  assert.equal(browserKeyForTerminalInput(' '), 'Space');
+  assert.equal(browserKeyForTerminalInput('\x1b'), 'Escape');
+  assert.equal(browserKeyForTerminalInput('\x7f'), 'Backspace');
+  assert.equal(browserKeyForTerminalInput('Delete'), 'Delete');
+  assert.equal(browserKeyForTerminalInput('ArrowLeft'), 'ArrowLeft');
+  assert.equal(browserKeyForTerminalInput('x'), '');
+  assert.equal(isTextInputKey('x'), true);
+  assert.equal(isTextInputKey(' '), true);
+  assert.equal(isTextInputKey('\x7f'), false);
+  assert.equal(isTextInputKey('Delete'), false);
+});
+
+test('transient capture errors are recognized', () => {
+  assert.equal(
+    isTransientCaptureError(new Error('page.evaluate: Execution context was destroyed, most likely because of a navigation')),
+    true
+  );
+  assert.equal(
+    isTransientCaptureError(new Error('page.screenshot: Target page, context or browser has been closed')),
+    true
+  );
+  assert.equal(isTransientCaptureError(new Error('renderer failed')), false);
 });
 
 test('terminal prompt can consume command text batched after prompt key', () => {
@@ -289,4 +391,8 @@ function createInputTerminal() {
       write() {}
     }
   });
+}
+
+function stripAnsi(value) {
+  return value.replace(/\x1b\[[0-9;]*m/g, '');
 }

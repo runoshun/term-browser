@@ -71,10 +71,27 @@ class BrowserRuntime {
   }
 
   async scroll(deltaY) {
-    await this.page.evaluate((value) => {
+    await this.scrollBy(0, deltaY);
+  }
+
+  async scrollBy(deltaX, deltaY) {
+    await this.page.evaluate(({ x, y }) => {
       const scroller = document.scrollingElement || document.documentElement;
-      scroller.scrollTop += value;
-    }, deltaY);
+      scroller.scrollLeft += x;
+      scroller.scrollTop += y;
+    }, { x: deltaX, y: deltaY });
+    await this.waitForScrollStable();
+  }
+
+  async scrollTo(position) {
+    await this.page.evaluate((target) => {
+      const scroller = document.scrollingElement || document.documentElement;
+      if (target === 'top') {
+        scroller.scrollTop = 0;
+      } else if (target === 'bottom') {
+        scroller.scrollTop = scroller.scrollHeight;
+      }
+    }, position);
     await this.waitForScrollStable();
   }
 
@@ -316,13 +333,53 @@ class PlaywrightCliRuntime {
   }
 
   async scroll(deltaY) {
+    await this.scrollBy(0, deltaY);
+  }
+
+  async scrollBy(deltaX, deltaY) {
     await this.runRaw([
       'run-code',
       `async page => {
-        await page.evaluate((value) => {
+        await page.evaluate(({ x, y }) => {
           const scroller = document.scrollingElement || document.documentElement;
-          scroller.scrollTop += value;
-        }, ${JSON.stringify(deltaY)});
+          scroller.scrollLeft += x;
+          scroller.scrollTop += y;
+        }, ${JSON.stringify({ x: deltaX, y: deltaY })});
+        await page.evaluate(() => new Promise((resolve) => {
+          const position = () => {
+            const scroller = document.scrollingElement || document.documentElement;
+            return \`\${scroller.scrollLeft},\${scroller.scrollTop}\`;
+          };
+          let previous = position();
+          let stableFrames = 0;
+          const tick = () => {
+            const current = position();
+            stableFrames = current === previous ? stableFrames + 1 : 0;
+            previous = current;
+            if (stableFrames >= 2) {
+              resolve();
+              return;
+            }
+            requestAnimationFrame(tick);
+          };
+          requestAnimationFrame(tick);
+        }));
+      }`
+    ]);
+  }
+
+  async scrollTo(position) {
+    await this.runRaw([
+      'run-code',
+      `async page => {
+        await page.evaluate((target) => {
+          const scroller = document.scrollingElement || document.documentElement;
+          if (target === 'top') {
+            scroller.scrollTop = 0;
+          } else if (target === 'bottom') {
+            scroller.scrollTop = scroller.scrollHeight;
+          }
+        }, ${JSON.stringify(position)});
         await page.evaluate(() => new Promise((resolve) => {
           const position = () => {
             const scroller = document.scrollingElement || document.documentElement;

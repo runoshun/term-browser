@@ -80,7 +80,11 @@ export class TerminalSession {
     const measuredCell = cell.mode === 'auto' ? this.measuredCell : undefined;
     const cellWidth = measuredCell?.width || cell.width || 10;
     const cellHeight = measuredCell?.height || cell.height || 20;
-    const imageRows = rowCount > reservedRows + 4 ? rowCount - reservedRows : rowCount;
+    const chromeRows = rowCount > reservedRows + 4 ? reservedRows : 0;
+    const headerRows = chromeRows >= 1 ? 1 : 0;
+    const footerRows = chromeRows >= 2 ? 1 : 0;
+    const imageTop = headerRows;
+    const imageRows = Math.max(1, rowCount - headerRows - footerRows);
     const viewportWidth = Math.max(1, Math.round(colCount * cellWidth));
     const viewportHeight = Math.max(1, Math.round(imageRows * cellHeight));
     this.width = colCount;
@@ -89,6 +93,9 @@ export class TerminalSession {
       cellPixelRatio: measuredCell?.pixelRatio || 1,
       cellWidth: viewportWidth / colCount,
       cols: colCount,
+      footerRows,
+      headerRows,
+      imageTop,
       imageRows,
       rows: rowCount,
       viewportHeight,
@@ -160,25 +167,30 @@ export class TerminalSession {
     }
   }
 
-  render(imageOutput, status, footer) {
+  render(imageOutput, header, footer, layout = {}) {
     if (!this.isTerminalDisplay) return;
+    const headerRows = positiveInteger(layout.headerRows);
+    const footerRows = positiveInteger(layout.footerRows);
     if (this.clearEachFrame) {
       this.output.write('\x1b[H\x1b[2J');
     } else {
       this.output.write('\x1b[H');
     }
-    this.output.write(imageOutput);
-    if (!imageOutput.endsWith('\n')) this.output.write('\n');
+    if (headerRows > 0) {
+      this.output.write(`\x1b[1;1H\x1b[2K${header}`);
+    }
+    const imageTop = positiveInteger(layout.imageTop) || headerRows;
+    const imageRow = Math.max(1, imageTop + 1);
+    this.output.write(`\x1b[${imageRow};1H`);
+    this.output.write(stripTrailingLineFeed(imageOutput));
     this.output.write('\x1b[J');
     const row = positiveInteger(this.output.rows) || 24;
-    const statusRow = Math.max(1, row - 1);
-    this.output.write(`\x1b[${statusRow};1H\x1b[2K${status}`);
-    if (row > 1) {
+    if (footerRows > 0 && row > 1) {
       this.output.write(`\x1b[${row};1H\x1b[2K${footer}`);
     }
   }
 
-  async prompt(label) {
+  async prompt(label, { initialText = '' } = {}) {
     if (!this.isTerminalDisplay || !this.activeInput) return '';
     this.disableMouseTracking();
     if (this.rawModeActive) {
@@ -199,7 +211,8 @@ export class TerminalSession {
         this.output.write(`${answer}\n`);
       } else {
         readline = createInterface({ input: this.activeInput, output: this.output, terminal: true });
-        if (queuedInput.text) readline.write(queuedInput.text);
+        const seedText = queuedInput.text || initialText;
+        if (seedText) readline.write(seedText);
         answer = await readline.question('');
       }
     } finally {
@@ -264,6 +277,17 @@ export class TerminalSession {
         break;
       }
 
+      const terminalKey = parseTerminalKey(this.inputBuffer);
+      if (terminalKey) {
+        this.emitInput(terminalKey.event);
+        this.inputBuffer = this.inputBuffer.slice(terminalKey.length);
+        continue;
+      }
+
+      if (isPotentialTerminalKeyPrefix(this.inputBuffer)) {
+        break;
+      }
+
       this.emitInput(this.inputBuffer[0]);
       this.inputBuffer = this.inputBuffer.slice(1);
     }
@@ -317,6 +341,10 @@ export class TerminalSession {
   }
 }
 
+function stripTrailingLineFeed(value) {
+  return value.endsWith('\n') ? value.slice(0, -1) : value;
+}
+
 function parseSgrMouse(text) {
   const match = text.match(/^\x1b\[<(\d+);(\d+);(\d+)([mM])/);
   if (!match) return undefined;
@@ -350,7 +378,42 @@ function parseSgrMouse(text) {
 }
 
 function isPotentialSgrMousePrefix(text) {
+  if (text === '\x1b') return false;
   return /^\x1b(?:\[|\[<\d*(?:;\d*){0,2})?$/.test(text);
+}
+
+const TERMINAL_KEY_SEQUENCES = new Map([
+  ['\x1b[A', 'ArrowUp'],
+  ['\x1b[B', 'ArrowDown'],
+  ['\x1b[C', 'ArrowRight'],
+  ['\x1b[D', 'ArrowLeft'],
+  ['\x1b[H', 'Home'],
+  ['\x1b[F', 'End'],
+  ['\x1bOH', 'Home'],
+  ['\x1bOF', 'End'],
+  ['\x1b[1~', 'Home'],
+  ['\x1b[4~', 'End'],
+  ['\x1b[5~', 'PageUp'],
+  ['\x1b[6~', 'PageDown'],
+  ['\x1b[3~', 'Delete'],
+  ['\x1b[Z', 'Shift+Tab']
+]);
+
+function parseTerminalKey(text) {
+  for (const [sequence, event] of TERMINAL_KEY_SEQUENCES) {
+    if (text.startsWith(sequence)) {
+      return { event, length: sequence.length };
+    }
+  }
+  return undefined;
+}
+
+function isPotentialTerminalKeyPrefix(text) {
+  if (text === '\x1b') return false;
+  for (const sequence of TERMINAL_KEY_SEQUENCES.keys()) {
+    if (sequence.startsWith(text)) return true;
+  }
+  return false;
 }
 
 function positiveInteger(value) {
