@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 import { runCli } from '../src/cli.js';
+import { errorMessage } from '../src/utils.js';
 
 runCli(process.argv.slice(2)).catch((error) => {
-  const message = error instanceof Error ? error.message : String(error);
-  console.error(`term-browser: ${message}`);
+  console.error(`term-browser: ${errorMessage(error)}`);
   process.exitCode = 1;
 });

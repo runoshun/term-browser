@@ -1,6 +1,7 @@
 import { createInterface } from 'node:readline/promises';
 import { openSync } from 'node:fs';
 import tty from 'node:tty';
+import { toPositiveInteger } from './utils.js';
 
 /**
  * @typedef {object} TerminalInput
@@ -221,8 +222,8 @@ export class TerminalSession {
    * @returns {TerminalLayout} Computed terminal layout for one frame.
    */
   layout({ cols, rows, reservedRows, cell }) {
-    const rowCount = positiveInteger(rows) || positiveInteger(this.output.rows) || positiveInteger(process.env.LINES) || 24;
-    const colCount = positiveInteger(cols) || positiveInteger(this.output.columns) || positiveInteger(process.env.COLUMNS) || 80;
+    const rowCount = toPositiveInteger(rows) || toPositiveInteger(this.output.rows) || toPositiveInteger(process.env.LINES) || 24;
+    const colCount = toPositiveInteger(cols) || toPositiveInteger(this.output.columns) || toPositiveInteger(process.env.COLUMNS) || 80;
     /** @type {MeasuredCellSize | undefined} */
     const measuredCell = cell.mode === 'auto' ? this.measuredCell : undefined;
     const cellWidth = measuredCell?.width || cell.width || 10;
@@ -257,8 +258,8 @@ export class TerminalSession {
   async detectCellSize({ cell, timeoutMs = 120 } = {}) {
     if (cell?.mode !== 'auto' || !this.isTerminalDisplay || !this.activeInput) return undefined;
 
-    const rows = positiveInteger(this.output.rows) || positiveInteger(process.env.LINES);
-    const cols = positiveInteger(this.output.columns) || positiveInteger(process.env.COLUMNS);
+    const rows = toPositiveInteger(this.output.rows) || toPositiveInteger(process.env.LINES);
+    const cols = toPositiveInteger(this.output.columns) || toPositiveInteger(process.env.COLUMNS);
     if (!rows || !cols) return undefined;
 
     const pixels = await this.queryTextAreaPixels(timeoutMs);
@@ -331,8 +332,8 @@ export class TerminalSession {
    */
   render(imageOutput, header, footer, layout = {}) {
     if (!this.isTerminalDisplay) return;
-    const headerRows = positiveInteger(layout.headerRows);
-    const footerRows = positiveInteger(layout.footerRows);
+    const headerRows = toPositiveInteger(layout.headerRows);
+    const footerRows = toPositiveInteger(layout.footerRows);
     if (this.clearEachFrame) {
       this.output.write('\x1b[H\x1b[2J');
     } else {
@@ -341,12 +342,12 @@ export class TerminalSession {
     if (headerRows > 0) {
       this.output.write(`\x1b[1;1H\x1b[2K${header}`);
     }
-    const imageTop = positiveInteger(layout.imageTop) || headerRows;
+    const imageTop = toPositiveInteger(layout.imageTop) || headerRows;
     const imageRow = Math.max(1, imageTop + 1);
     this.output.write(`\x1b[${imageRow};1H`);
     this.output.write(stripTrailingLineFeed(imageOutput));
     this.output.write('\x1b[J');
-    const row = positiveInteger(this.output.rows) || 24;
+    const row = toPositiveInteger(this.output.rows) || 24;
     if (footerRows > 0 && row > 1) {
       this.output.write(`\x1b[${row};1H\x1b[2K${footer}`);
     }
@@ -359,7 +360,7 @@ export class TerminalSession {
    */
   renderHeader(header, layout = {}) {
     if (!this.isTerminalDisplay) return;
-    const headerRows = positiveInteger(layout.headerRows);
+    const headerRows = toPositiveInteger(layout.headerRows);
     if (headerRows <= 0) return;
     this.output.write(`\x1b[1;1H\x1b[2K${header}`);
   }
@@ -378,7 +379,7 @@ export class TerminalSession {
       this.rawModeActive = false;
     }
 
-    const row = positiveInteger(this.output.rows) || 24;
+    const row = toPositiveInteger(this.output.rows) || 24;
     this.output.write(`\x1b[${row};1H\x1b[2K${label}`);
     this.output.write('\x1b[?25h');
     const queuedInput = this.takeQueuedPromptInput();
@@ -648,23 +649,14 @@ function isPotentialTerminalKeyPrefix(text) {
 }
 
 /**
- * @param {unknown} value Value to coerce.
- * @returns {number} Positive integer value, or 0 when invalid.
- */
-function positiveInteger(value) {
-  const number = Number(value);
-  return Number.isInteger(number) && number > 0 ? number : 0;
-}
-
-/**
  * @param {MeasuredCellSizeOptions} options Terminal text-area and fallback cell dimensions.
  * @returns {MeasuredCellSize | undefined} Inferred cell dimensions, when inputs are valid.
  */
 export function measuredCellSize({ cols, fallbackHeight = 20, fallbackWidth = 10, height, rows, width }) {
-  const colCount = positiveInteger(cols);
-  const rowCount = positiveInteger(rows);
-  const pixelWidth = positiveInteger(width);
-  const pixelHeight = positiveInteger(height);
+  const colCount = toPositiveInteger(cols);
+  const rowCount = toPositiveInteger(rows);
+  const pixelWidth = toPositiveInteger(width);
+  const pixelHeight = toPositiveInteger(height);
   if (!colCount || !rowCount || !pixelWidth || !pixelHeight) return undefined;
   const physicalWidth = pixelWidth / colCount;
   const physicalHeight = pixelHeight / rowCount;
@@ -688,8 +680,8 @@ export function measuredCellSize({ cols, fallbackHeight = 20, fallbackWidth = 10
  * @returns {number} Inferred terminal pixel ratio.
  */
 function inferCellPixelRatio({ fallbackHeight, fallbackWidth, physicalHeight, physicalWidth }) {
-  const widthRatio = physicalWidth / (positiveInteger(fallbackWidth) || 10);
-  const heightRatio = physicalHeight / (positiveInteger(fallbackHeight) || 20);
+  const widthRatio = physicalWidth / (toPositiveInteger(fallbackWidth) || 10);
+  const heightRatio = physicalHeight / (toPositiveInteger(fallbackHeight) || 20);
   const ratio = Math.max(widthRatio, heightRatio);
   if (ratio < 1.5) return 1;
   return Math.max(1, Math.min(4, Math.round(ratio)));

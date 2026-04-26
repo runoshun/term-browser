@@ -1,3 +1,5 @@
+import { toPositiveInteger } from '../utils.js';
+
 /**
  * @typedef {'none' | 'tmux'} KittyPassthrough
  */
@@ -38,10 +40,10 @@
 export async function renderKitty(pngBuffer, { cleanupImageId, cols, imageId, placementId = 1, rows, passthrough = 'none' } = {}) {
   const base64 = pngBuffer.toString('base64');
   const chunks = base64.match(/.{1,4096}/g) || [''];
-  const colCount = positiveInteger(cols);
-  const image = positiveInteger(imageId);
-  const placement = positiveInteger(placementId);
-  const rowCount = positiveInteger(rows);
+  const colCount = toPositiveInteger(cols);
+  const image = toPositiveInteger(imageId);
+  const placement = toPositiveInteger(placementId);
+  const rowCount = toPositiveInteger(rows);
   if (passthrough === 'tmux' && image && colCount && rowCount) {
     return renderKittyPlaceholder(chunks, {
       cleanupImageId,
@@ -74,18 +76,9 @@ export async function renderKitty(pngBuffer, { cleanupImageId, cols, imageId, pl
  * @returns {string} Kitty delete command, or an empty string when no image id is valid.
  */
 export function renderKittyCleanup({ imageId, passthrough = 'none' } = {}) {
-  const image = positiveInteger(imageId);
+  const image = toPositiveInteger(imageId);
   if (!image) return '';
   return wrapPassthrough(`\x1b_Ga=d,d=I,i=${image},q=2\x1b\\`, passthrough);
-}
-
-/**
- * @param {unknown} value Value to coerce.
- * @returns {number} Positive integer value, or 0 when invalid.
- */
-function positiveInteger(value) {
-  const number = Number(value);
-  return Number.isInteger(number) && number > 0 ? number : 0;
 }
 
 /**

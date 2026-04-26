@@ -20,16 +20,16 @@ import {
   createControlServer,
   parseControlArgs,
   sendControlCommand
-} from '../src/control.js';
+} from '../src/control-socket.js';
 import {
   buildPlaywrightInstallArgs,
   parseInstallArgs
-} from '../src/install.js';
-import { parseArgs } from '../src/options.js';
+} from '../src/browser-install.js';
+import { parseArgs } from '../src/cli-options.js';
 import { renderIterm2 } from '../src/renderers/iterm2.js';
 import { renderKitty, renderKittyCleanup } from '../src/renderers/kitty.js';
-import { createBrowserRuntime } from '../src/runtime.js';
-import { measuredCellSize, TerminalSession } from '../src/terminal.js';
+import { createBrowserRuntime } from '../src/browser-runtime.js';
+import { measuredCellSize, TerminalSession } from '../src/terminal-session.js';
 
 test('parseArgs handles smoke options', () => {
   const options = parseArgs(['examples/demo.html', '--once', '--no-display', '--cols', '80', '--rows', '24']);
@@ -102,7 +102,13 @@ export const chromium = {
         globalThis.__termBrowserFakeContextOptions = contextOptions;
         return {
           pages() { return []; },
-          async newPage() { return {}; }
+          async newPage() {
+            return {
+              async setViewportSize(size) {
+                globalThis.__termBrowserFakeViewportSizes.push(size);
+              }
+            };
+          }
         };
       }
     };
@@ -116,6 +122,7 @@ export const chromium = {
   try {
     delete globalThis.__termBrowserFakeLaunchOptions;
     delete globalThis.__termBrowserFakeContextOptions;
+    globalThis.__termBrowserFakeViewportSizes = [];
     const runtime = await createBrowserRuntime({
       browserChannel: 'chrome',
       browserLaunchOptions: { args: ['--disable-gpu'], timeout: 3000 },
@@ -127,6 +134,9 @@ export const chromium = {
     });
 
     await runtime.start();
+    await runtime.resize(800, 600);
+    await runtime.resize(800, 600);
+    await runtime.resize(1024, 768);
 
     assert.deepEqual(globalThis.__termBrowserFakeLaunchOptions, {
       args: ['--no-sandbox', '--disable-dev-shm-usage', '--disable-gpu'],
@@ -135,9 +145,14 @@ export const chromium = {
       timeout: 3000
     });
     assert.equal(globalThis.__termBrowserFakeContextOptions.deviceScaleFactor, 2);
+    assert.deepEqual(globalThis.__termBrowserFakeViewportSizes, [
+      { width: 800, height: 600 },
+      { width: 1024, height: 768 }
+    ]);
   } finally {
     delete globalThis.__termBrowserFakeLaunchOptions;
     delete globalThis.__termBrowserFakeContextOptions;
+    delete globalThis.__termBrowserFakeViewportSizes;
     rmSync(tempDir, { recursive: true, force: true });
   }
 });

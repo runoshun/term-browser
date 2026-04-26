@@ -2,6 +2,9 @@ import { mkdirSync, unlinkSync } from 'node:fs';
 import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
+import { errorMessage } from './utils.js';
+
+const MAX_CONTROL_REQUEST_BYTES = 1024 * 1024;
 
 /**
  * Common fields returned by a control command handler.
@@ -91,6 +94,11 @@ export async function createControlServer({ onCommand, sessionName, socketPath }
     socket.setEncoding('utf8');
     socket.on('data', (chunk) => {
       input += chunk;
+      if (Buffer.byteLength(input, 'utf8') > MAX_CONTROL_REQUEST_BYTES) {
+        socket.end(JSON.stringify({ ok: false, error: 'control request is too large' }) + '\n');
+        handled = true;
+        return;
+      }
       if (input.includes('\n')) {
         respond();
       }
@@ -367,12 +375,4 @@ async function removeStaleSocket(socketPath) {
   } catch (error) {
     if (error?.code !== 'ENOENT') throw error;
   }
-}
-
-/**
- * @param {unknown} error
- * @returns {string}
- */
-function errorMessage(error) {
-  return error instanceof Error ? error.message : String(error);
 }

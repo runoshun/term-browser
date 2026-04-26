@@ -1,3 +1,5 @@
+import { isPositiveInteger } from '../utils.js';
+
 /**
  * @typedef {object} Iterm2RenderOptions
  * @property {number} [cols] Requested terminal column width for the inline image.
@@ -14,17 +16,8 @@
 export async function renderIterm2(pngBuffer, { cols, rows } = {}) {
   const base64 = pngBuffer.toString('base64');
   const dimensions = [
-    positiveInteger(cols) ? `width=${cols}` : '',
-    positiveInteger(rows) ? `height=${rows}` : ''
+    isPositiveInteger(cols) ? `width=${cols}` : '',
+    isPositiveInteger(rows) ? `height=${rows}` : ''
   ].filter(Boolean);
   return `\x1b]1337;File=inline=1;${dimensions.join(';')}${dimensions.length ? ';' : ''}preserveAspectRatio=1;size=${pngBuffer.length}:${base64}\x07\n`;
-}
-
-/**
- * @param {unknown} value Value to test.
- * @returns {boolean} Whether the value is a positive integer.
- */
-function positiveInteger(value) {
-  const number = Number(value);
-  return Number.isInteger(number) && number > 0;
 }

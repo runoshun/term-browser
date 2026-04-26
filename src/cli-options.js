@@ -1,3 +1,5 @@
+import { isRecord, validateStringArrayProperty } from './utils.js';
+
 /**
  * @typedef {'auto'|'kitty'|'iterm2'|'block'|'sixel'} RendererName
  */
@@ -357,18 +359,12 @@ function parseJsonObjectOption(value, optionName) {
     throw new Error(`${optionName} must be valid JSON`);
   }
 
-  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+  if (!isRecord(parsed)) {
     throw new Error(`${optionName} must be a JSON object`);
   }
 
-  if ('args' in parsed) {
-    const args = /** @type {{ args?: unknown }} */ (parsed).args;
-    if (!Array.isArray(args) || !args.every((item) => typeof item === 'string')) {
-      throw new Error(`${optionName}.args must be an array of strings`);
-    }
-  }
-
-  return /** @type {Record<string, unknown>} */ (parsed);
+  validateStringArrayProperty(parsed, 'args', optionName);
+  return parsed;
 }
 
 /**

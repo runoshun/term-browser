@@ -1,5 +1,5 @@
 import { createReadStream } from 'node:fs';
-import { access, realpath, stat } from 'node:fs/promises';
+import { realpath, stat } from 'node:fs/promises';
 import http from 'node:http';
 import path from 'node:path';
 
@@ -33,7 +33,6 @@ export async function isLocalFile(input, cwd) {
  */
 export async function createLocalServer(rootDirectory) {
   const root = path.resolve(rootDirectory);
-  await access(root);
   const rootReal = await realpath(root);
 
   const server = http.createServer(async (request, response) => {

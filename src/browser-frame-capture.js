@@ -1,5 +1,5 @@
-import { prepareRendererState } from './renderer-detect.js';
-import { formatFooter, formatHeader, formatTextPanel, timeOnly } from './ui.js';
+import { prepareRendererState } from './terminal-renderer-detect.js';
+import { formatFooter, formatHeader, formatTextPanel, timeOnly } from './terminal-chrome.js';
 import { errorMessage, fitText } from './utils.js';
 
 /**
@@ -89,12 +89,13 @@ export function captureErrorFrame({ addressEdit, error, inputMode, options, rend
   });
   const capturedAt = new Date();
   const pageUrl = safeCurrentUrl(runtime);
-  const message = `error: ${errorMessage(error)}`;
+  const rawMessage = errorMessage(error);
+  const message = `error: ${rawMessage}`;
   const output = options.display ? formatTextPanel(message, layout) : '';
 
   return {
     capturedAt,
-    error: errorMessage(error),
+    error: rawMessage,
     footer: formatFooter({ addressEditing: Boolean(addressEdit), inputMode, message: lastMessage, width: layout.cols }),
     frameNumber,
     header: formatHeader({ addressEdit, loading: false, pageUrl, width: layout.cols }),

@@ -34,13 +34,13 @@ export async function renderBlock(pngBuffer, { cols, rows }) {
   const output = [];
 
   for (let row = 0; row < rows; row += 1) {
-    let line = '';
+    const line = [];
     for (let col = 0; col < cols; col += 1) {
       const upper = sample(png, col, row * 2, cols, rows * 2);
       const lower = sample(png, col, row * 2 + 1, cols, rows * 2);
-      line += `\x1b[38;2;${upper.r};${upper.g};${upper.b}m\x1b[48;2;${lower.r};${lower.g};${lower.b}m▀`;
+      line.push(`\x1b[38;2;${upper.r};${upper.g};${upper.b}m\x1b[48;2;${lower.r};${lower.g};${lower.b}m▀`);
     }
-    output.push(`${line}\x1b[0m`);
+    output.push(`${line.join('')}\x1b[0m`);
   }
 
   return `${output.join('\n')}\n`;
