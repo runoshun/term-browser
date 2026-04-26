@@ -7,12 +7,23 @@ import { createLocalServer, isLocalFile } from './server.js';
 
 /**
  * @typedef {object} BrowserRuntimeOptions
+ * @property {string} [browserChannel] Playwright browser channel, such as "chrome".
+ * @property {string} [browserPath] Chromium/Chrome executable path.
  * @property {number} [deviceScaleFactor=1] Device scale factor for the Playwright context.
+ * @property {boolean} [headless=true] Whether Chromium should run headless.
+ * @property {string} [locale] Browser locale.
+ * @property {string} [profileDir] Persistent browser profile directory.
+ * @property {string} [timezone] Browser time zone id.
  *
  * @typedef {object} BrowserRuntimeConfig
+ * @property {string} browserChannel Playwright browser channel, such as "chrome".
  * @property {string} browserPath Chromium/Chrome executable path.
  * @property {string} cwd Directory used to resolve local file addresses.
  * @property {number} [deviceScaleFactor=1] Device scale factor for the Playwright context.
+ * @property {boolean} headless Whether Chromium should run headless.
+ * @property {string} locale Browser locale.
+ * @property {string} profileDir Persistent browser profile directory.
+ * @property {string} timezoneId Browser time zone id.
  *
  * @typedef {object} LocalServerResponse
  * @property {string} origin Local HTTP origin used to serve a file directory.
@@ -92,25 +103,60 @@ import { createLocalServer, isLocalFile } from './server.js';
  * @returns {Promise<BrowserRuntimePublicApi>}
  */
 export async function createBrowserRuntime(options = {}) {
-  const browserPath = findChromiumExecutable();
-  if (!browserPath) {
+  const cwd = process.cwd();
+  const browserChannel = options.browserChannel || '';
+  const explicitBrowserPath = resolveUserPath(options.browserPath || '', cwd);
+  if (explicitBrowserPath && !isExecutable(explicitBrowserPath)) {
+    throw new Error(`browser executable is not executable: ${explicitBrowserPath}`);
+  }
+
+  const browserPath = browserChannel ? '' : findChromiumExecutable(explicitBrowserPath);
+  if (!browserChannel && !browserPath) {
     throw new Error('no Chromium/Chrome executable found. Install Playwright browsers or set CHROME_PATH.');
   }
 
-  return new BrowserRuntime({ browserPath, cwd: process.cwd(), deviceScaleFactor: options.deviceScaleFactor || 1 });
+  return new BrowserRuntime({
+    browserChannel,
+    browserPath,
+    cwd,
+    deviceScaleFactor: options.deviceScaleFactor || 1,
+    headless: options.headless !== false,
+    locale: options.locale || systemLocale(),
+    profileDir: resolveUserPath(options.profileDir || '', cwd),
+    timezoneId: options.timezone || systemTimeZone()
+  });
 }
 
 class BrowserRuntime {
   /**
    * @param {BrowserRuntimeConfig} config
    */
-  constructor({ browserPath, cwd, deviceScaleFactor = 1 }) {
+  constructor({
+    browserChannel,
+    browserPath,
+    cwd,
+    deviceScaleFactor = 1,
+    headless,
+    locale,
+    profileDir,
+    timezoneId
+  }) {
+    /** @type {string} */
+    this.browserChannel = browserChannel;
     /** @type {string} */
     this.browserPath = browserPath;
     /** @type {string} */
     this.cwd = cwd;
     /** @type {number} */
     this.deviceScaleFactor = deviceScaleFactor;
+    /** @type {boolean} */
+    this.headless = headless;
+    /** @type {string} */
+    this.locale = locale;
+    /** @type {string} */
+    this.profileDir = profileDir;
+    /** @type {string} */
+    this.timezoneId = timezoneId;
     /** @type {import('playwright-core').Browser|undefined} */
     this.browser = undefined;
     /** @type {import('playwright-core').BrowserContext|undefined} */
@@ -130,22 +176,57 @@ class BrowserRuntime {
    */
   async start() {
     try {
-      this.browser = await chromium.launch({
-        executablePath: this.browserPath,
-        headless: true,
-        args: ['--no-sandbox', '--disable-dev-shm-usage']
-      });
+      if (this.profileDir) {
+        this.context = await chromium.launchPersistentContext(this.profileDir, {
+          ...this.launchOptions(),
+          ...this.contextOptions()
+        });
+        this.browser = this.context.browser() || undefined;
+      } else {
+        this.browser = await chromium.launch(this.launchOptions());
+        this.context = await this.browser.newContext(this.contextOptions());
+      }
     } catch (error) {
+      const launchHint = this.browserChannel
+        ? `Run \`term-browser install ${this.browserChannel}\`, or use --browser-path, TERM_BROWSER_BROWSER_PATH, CHROME_PATH, or PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH to point at an executable.`
+        : 'Check --browser-path, TERM_BROWSER_BROWSER_PATH, CHROME_PATH, PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH, run `term-browser install chromium`, or retry outside a restricted sandbox.';
       throw new Error([
-        `failed to launch Chromium at ${this.browserPath}`,
-        'Check CHROME_PATH or PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH, run `npx playwright install chromium`, or retry outside a restricted sandbox.',
+        `failed to launch Chromium${this.browserChannel ? ` channel ${this.browserChannel}` : ` at ${this.browserPath}`}`,
+        launchHint,
         `Original error: ${summarizeError(error)}`
       ].join('\n'), { cause: error });
     }
-    this.context = await this.browser.newContext({
+    this.page = this.context.pages()[0] || await this.context.newPage();
+  }
+
+  /**
+   * @returns {import('playwright-core').LaunchOptions}
+   */
+  launchOptions() {
+    /** @type {import('playwright-core').LaunchOptions} */
+    const options = {
+      args: ['--no-sandbox', '--disable-dev-shm-usage'],
+      headless: this.headless
+    };
+    if (this.browserChannel) {
+      options.channel = this.browserChannel;
+    } else {
+      options.executablePath = this.browserPath;
+    }
+    return options;
+  }
+
+  /**
+   * @returns {import('playwright-core').BrowserContextOptions}
+   */
+  contextOptions() {
+    /** @type {import('playwright-core').BrowserContextOptions} */
+    const options = {
       deviceScaleFactor: this.deviceScaleFactor
-    });
-    this.page = await this.context.newPage();
+    };
+    if (this.locale) options.locale = this.locale;
+    if (this.timezoneId) options.timezoneId = this.timezoneId;
+    return options;
   }
 
   /**
@@ -719,10 +800,12 @@ async function resolveAddress(input, cwd) {
 }
 
 /**
+ * @param {string} [explicitPath]
  * @returns {string}
  */
-function findChromiumExecutable() {
+function findChromiumExecutable(explicitPath = '') {
   const explicit = [
+    explicitPath,
     process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH,
     process.env.CHROME_PATH
   ].filter(Boolean);
@@ -746,6 +829,33 @@ function findChromiumExecutable() {
   }
 
   return '';
+}
+
+/**
+ * @param {string} value
+ * @param {string} cwd
+ * @returns {string}
+ */
+function resolveUserPath(value, cwd) {
+  const trimmed = value.trim();
+  if (!trimmed) return '';
+  if (trimmed === '~') return os.homedir();
+  if (trimmed.startsWith('~/')) return path.join(os.homedir(), trimmed.slice(2));
+  return path.resolve(cwd, trimmed);
+}
+
+/**
+ * @returns {string}
+ */
+function systemLocale() {
+  return Intl.DateTimeFormat().resolvedOptions().locale || '';
+}
+
+/**
+ * @returns {string}
+ */
+function systemTimeZone() {
+  return Intl.DateTimeFormat().resolvedOptions().timeZone || '';
 }
 
 /**

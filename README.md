@@ -6,15 +6,18 @@ iTerm2 inline images, or ANSI truecolor block output.
 
 ```bash
 npm install
+bin/term-browser install
 bin/term-browser examples/demo.html --renderer block
 ```
 
 ## Requirements
 
 - Node.js 20 or newer.
-- A Chromium or Chrome executable. The CLI first checks
-  `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH` and `CHROME_PATH`, then
-  `~/.cache/ms-playwright`, then common system commands.
+- A Chromium or Chrome executable. By default the CLI uses Playwright's
+  `chrome` channel. Run `bin/term-browser install` to install Chrome through
+  Playwright, or use `--browser-path`, `TERM_BROWSER_BROWSER_PATH`,
+  `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH`, or `CHROME_PATH` to point at a
+  specific executable instead.
 
 The runtime uses direct `playwright-core` for fast screenshots. It exposes a
 small browser-control command subset through external `term-browser cmd`
@@ -24,6 +27,7 @@ control and the interactive `:` prompt. The CLI does not call `timg`.
 
 ```bash
 bin/term-browser <url-or-html-file> [options]
+bin/term-browser install [browser...] [options]
 ```
 
 Useful flags:
@@ -37,6 +41,17 @@ Useful flags:
   `--cell 10x20` to force a value.
 - `--device-scale-factor 2`: render the page with a higher Chromium device
   scale factor for sharper screenshots on HiDPI terminals.
+- `--profile-dir ~/.local/share/term-browser/profiles/default`: use a
+  persistent browser profile for cookies, local storage, and login state across
+  launches. This is the default.
+- `--browser-path /path/to/chrome`: use an explicit Chromium/Chrome executable.
+- `--browser-channel chrome`: use an installed Playwright browser channel
+  instead of the auto-detected executable. This defaults to `chrome`; an
+  explicit `--browser-path` disables the default channel.
+- `--headful`: launch a visible browser window instead of headless mode. This
+  requires a desktop/display environment.
+- `--locale ja-JP --timezone Asia/Tokyo`: set browser locale and time zone.
+  By default, term-browser uses the system values detected by Node.js.
 - `--reserved-rows 2`: terminal rows kept for the header and footer.
 - `--wheel-scroll 100`: CSS pixels per terminal mouse wheel event.
 - `--key-scroll 240`: CSS pixels per `j` / `k` / `h` / `l` scroll.
@@ -50,6 +65,21 @@ Useful flags:
 - `--clear-each-frame`: clear the screen before every frame.
 - `--no-console`: disable keyboard controls.
 - `--no-display`: capture screenshots and print metadata only.
+
+## Browser Install
+
+Install Google Chrome stable through Playwright:
+
+```bash
+bin/term-browser install
+```
+
+This is equivalent to `bin/term-browser install chrome`. Useful options:
+
+- `--dry-run`: print what would be installed.
+- `--with-deps`: install browser system dependencies.
+- `--force`: reinstall even if the browser is already installed.
+- `--list`: show browsers known to this Playwright installation.
 
 ## Keyboard And Mouse Console
 

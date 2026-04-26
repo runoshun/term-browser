@@ -21,6 +21,10 @@ import {
   parseControlArgs,
   sendControlCommand
 } from '../src/control.js';
+import {
+  buildPlaywrightInstallArgs,
+  parseInstallArgs
+} from '../src/install.js';
 import { parseArgs } from '../src/options.js';
 import { renderIterm2 } from '../src/renderers/iterm2.js';
 import { renderKitty, renderKittyCleanup } from '../src/renderers/kitty.js';
@@ -33,7 +37,10 @@ test('parseArgs handles smoke options', () => {
   assert.equal(options.display, false);
   assert.equal(options.cols, 80);
   assert.equal(options.rows, 24);
+  assert.equal(options.browserChannel, 'chrome');
+  assert.equal(options.browserPath, '');
   assert.equal(options.deviceScaleFactor, 1);
+  assert.equal(options.profileDir, '~/.local/share/term-browser/profiles/default');
   assert.equal(options.keyScrollPixels, 240);
   assert.equal(options.wheelScrollPixels, 100);
 });
@@ -43,6 +50,67 @@ test('parseArgs handles scroll amounts and device scale factor', () => {
   assert.equal(options.deviceScaleFactor, 2);
   assert.equal(options.wheelScrollPixels, 180);
   assert.equal(options.keyScrollPixels, 360);
+});
+
+test('parseArgs handles browser compatibility options', () => {
+  const options = parseArgs([
+    'https://example.com',
+    '--profile-dir',
+    '.term-browser/profile',
+    '--browser-channel',
+    'chrome',
+    '--headful',
+    '--locale',
+    'ja-JP',
+    '--timezone',
+    'Asia/Tokyo'
+  ]);
+  assert.equal(options.profileDir, '.term-browser/profile');
+  assert.equal(options.browserChannel, 'chrome');
+  assert.equal(options.headless, false);
+  assert.equal(options.locale, 'ja-JP');
+  assert.equal(options.timezone, 'Asia/Tokyo');
+});
+
+test('parseArgs rejects conflicting browser path and channel', () => {
+  assert.throws(
+    () => parseArgs(['https://example.com', '--browser-path', '/tmp/chrome', '--browser-channel', 'chrome']),
+    /cannot be used together/
+  );
+});
+
+test('parseArgs lets browser path override the default chrome channel', () => {
+  const options = parseArgs(['https://example.com', '--browser-path', '/tmp/chrome']);
+  assert.equal(options.browserPath, '/tmp/chrome');
+  assert.equal(options.browserChannel, '');
+});
+
+test('parseInstallArgs defaults to chrome install', () => {
+  assert.deepEqual(
+    buildPlaywrightInstallArgs(parseInstallArgs([])),
+    ['install', 'chrome']
+  );
+});
+
+test('parseInstallArgs passes Playwright install options', () => {
+  assert.deepEqual(
+    buildPlaywrightInstallArgs(parseInstallArgs(['chromium', '--dry-run', '--with-deps', '--force'])),
+    ['install', '--with-deps', '--dry-run', '--force', 'chromium']
+  );
+});
+
+test('parseInstallArgs list mode does not add default chrome', () => {
+  assert.deepEqual(
+    buildPlaywrightInstallArgs(parseInstallArgs(['--list'])),
+    ['install', '--list']
+  );
+});
+
+test('parseInstallArgs rejects unknown install flags', () => {
+  assert.throws(
+    () => parseInstallArgs(['--wat']),
+    /unknown install option/
+  );
 });
 
 test('parseArgs handles control session options', () => {

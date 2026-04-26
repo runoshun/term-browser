@@ -14,6 +14,8 @@
  *
  * @typedef {object} TermBrowserOptions
  * @property {boolean|'auto'} altScreen
+ * @property {string} browserChannel
+ * @property {string} browserPath
  * @property {TerminalCellSize} cell
  * @property {boolean} clearEachFrame
  * @property {boolean|'auto'} console
@@ -22,14 +24,18 @@
  * @property {number} deviceScaleFactor
  * @property {boolean} display
  * @property {number} frames
+ * @property {boolean} headless
  * @property {boolean} help
  * @property {number} intervalMs
  * @property {number} keyScrollPixels
+ * @property {string} locale
+ * @property {string} profileDir
  * @property {RendererName} renderer
  * @property {number} reservedRows
  * @property {number|undefined} rows
  * @property {string} sessionName
  * @property {string} target
+ * @property {string} timezone
  * @property {number} wheelScrollPixels
  */
 
@@ -39,6 +45,8 @@
 export function usage() {
   return `Usage:
   term-browser <url-or-html-file> [options]
+  term-browser install [browser...] [options]
+  term-browser cmd [options] <command> [args...]
 
 Options:
   --interval <seconds>       Refresh interval. Default: 5.
@@ -48,6 +56,13 @@ Options:
   --rows <count>             Override terminal rows.
   --cell <width>x<height>    Terminal cell size in CSS pixels. Default: auto.
   --device-scale-factor <n>  Chromium device scale factor. Default: 1.
+  --profile-dir <path>       Persistent profile directory.
+                             Default: ~/.local/share/term-browser/profiles/default.
+  --browser-path <path>      Use an explicit Chromium/Chrome executable.
+  --browser-channel <name>   Use a Playwright browser channel. Default: chrome.
+  --headful                  Launch a visible browser window instead of headless.
+  --locale <locale>          Browser locale. Default: system locale.
+  --timezone <id>            Browser time zone. Default: system time zone.
   --reserved-rows <count>    Rows kept for header/footer chrome. Default: 2.
   --wheel-scroll <pixels>    Pixels per terminal mouse wheel event. Default: 100.
   --key-scroll <pixels>      Pixels per j/k/h/l key scroll. Default: 240.
@@ -82,6 +97,8 @@ Commands:
   q                          Quit.
 
 Examples:
+  bin/term-browser install
+  bin/term-browser install chrome --dry-run
   bin/term-browser examples/demo.html --once --no-display
   bin/term-browser https://example.com --renderer kitty
   bin/term-browser https://example.com --session tb
@@ -94,9 +111,15 @@ Examples:
  * @returns {TermBrowserOptions}
  */
 export function parseArgs(argv) {
+  const defaultBrowserPath = process.env.TERM_BROWSER_BROWSER_PATH || '';
+  const defaultBrowserChannel = process.env.TERM_BROWSER_BROWSER_CHANNEL || (defaultBrowserPath ? '' : 'chrome');
+  let browserPathExplicit = Boolean(defaultBrowserPath);
+  let browserChannelExplicit = Boolean(process.env.TERM_BROWSER_BROWSER_CHANNEL);
   /** @type {TermBrowserOptions} */
   const options = {
     altScreen: 'auto',
+    browserChannel: defaultBrowserChannel,
+    browserPath: defaultBrowserPath,
     cell: { mode: 'auto', width: 10, height: 20 },
     clearEachFrame: false,
     console: 'auto',
@@ -105,14 +128,18 @@ export function parseArgs(argv) {
     deviceScaleFactor: 1,
     display: true,
     frames: 0,
+    headless: true,
     help: false,
     intervalMs: 5000,
     keyScrollPixels: 240,
+    locale: process.env.TERM_BROWSER_LOCALE || '',
+    profileDir: process.env.TERM_BROWSER_PROFILE_DIR || '~/.local/share/term-browser/profiles/default',
     renderer: 'auto',
     reservedRows: 2,
     rows: undefined,
     sessionName: process.env.TERM_BROWSER_SESSION || 'term-browser',
     target: '',
+    timezone: process.env.TERM_BROWSER_TIMEZONE || '',
     wheelScrollPixels: 100
   };
 
@@ -147,6 +174,35 @@ export function parseArgs(argv) {
       case '--device-scale-factor':
       case '--dpr':
         options.deviceScaleFactor = parsePositiveNumber(readValue(argv, index, arg), '--device-scale-factor');
+        index += 2;
+        break;
+      case '--profile-dir':
+        options.profileDir = readNonEmptyValue(argv, index, arg);
+        index += 2;
+        break;
+      case '--browser-path':
+        options.browserPath = readNonEmptyValue(argv, index, arg);
+        browserPathExplicit = true;
+        if (!browserChannelExplicit) {
+          options.browserChannel = '';
+        }
+        index += 2;
+        break;
+      case '--browser-channel':
+        options.browserChannel = readNonEmptyValue(argv, index, arg);
+        browserChannelExplicit = true;
+        index += 2;
+        break;
+      case '--headful':
+        options.headless = false;
+        index += 1;
+        break;
+      case '--locale':
+        options.locale = readNonEmptyValue(argv, index, arg);
+        index += 2;
+        break;
+      case '--timezone':
+        options.timezone = readNonEmptyValue(argv, index, arg);
         index += 2;
         break;
       case '--reserved-rows':
@@ -233,6 +289,10 @@ export function parseArgs(argv) {
     throw new Error('--control-socket must not be empty');
   }
 
+  if (options.browserPath && options.browserChannel && browserPathExplicit && browserChannelExplicit) {
+    throw new Error('--browser-path and --browser-channel cannot be used together');
+  }
+
   return options;
 }
 
@@ -247,6 +307,20 @@ function readValue(argv, index, optionName) {
     throw new Error(`${optionName} needs a value`);
   }
   return argv[index + 1];
+}
+
+/**
+ * @param {string[]} argv
+ * @param {number} index
+ * @param {string} optionName
+ * @returns {string}
+ */
+function readNonEmptyValue(argv, index, optionName) {
+  const value = readValue(argv, index, optionName);
+  if (!value.trim()) {
+    throw new Error(`${optionName} must not be empty`);
+  }
+  return value;
 }
 
 /**
