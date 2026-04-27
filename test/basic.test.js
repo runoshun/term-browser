@@ -20,21 +20,19 @@ import {
   createControlServer,
   parseControlArgs,
   sendControlCommand
-} from '../src/control/socket.js';
+} from '../src/control/index.js';
 import {
   browserCommandHelp,
-  commandResult,
-  createBrowserCommandRunner
-} from '../src/browser/commands.js';
-import {
   buildPlaywrightInstallArgs,
+  commandResult,
+  createBrowserCommandRunner,
+  createBrowserRuntime,
   parseInstallArgs
-} from '../src/browser/install.js';
+} from '../src/browser/index.js';
 import { parseArgs } from '../src/cli/options.js';
 import { renderIterm2 } from '../src/renderers/iterm2.js';
 import { renderKitty, renderKittyCleanup } from '../src/renderers/kitty.js';
-import { createBrowserRuntime } from '../src/browser/runtime.js';
-import { measuredCellSize, TerminalSession } from '../src/terminal/session.js';
+import { measuredCellSize, TerminalSession } from '../src/terminal/index.js';
 
 test('parseArgs handles smoke options', () => {
   const options = parseArgs(['examples/demo.html', '--once', '--no-display', '--cols', '80', '--rows', '24']);

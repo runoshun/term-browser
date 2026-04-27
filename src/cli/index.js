@@ -1,39 +1,50 @@
 import process from 'node:process';
-import { browserCommandHelp, commandResult, createBrowserCommandRunner } from '../browser/commands.js';
+import {
+  browserCommandHelp,
+  captureErrorFrame,
+  captureFrame,
+  commandResult,
+  createBrowserCommandRunner,
+  createBrowserRuntime,
+  formatCaptureSummary,
+  isTransientCaptureError,
+  runInstallCli,
+  safeCurrentUrl,
+  staleLoadingFrame
+} from '../browser/index.js';
 import {
   controlCommandFromArgs,
   controlUsage,
   createControlServer,
   parseControlArgs,
   sendControlCommand
-} from '../control/socket.js';
-import {
-  captureErrorFrame,
-  captureFrame,
-  formatCaptureSummary,
-  isTransientCaptureError,
-  safeCurrentUrl,
-  staleLoadingFrame
-} from '../browser/frame-capture.js';
+} from '../control/index.js';
 import {
   browserKeyForTerminalInput,
+  browserPointFromMouse,
+  detectKittyPassthrough,
+  detectRenderer,
+  formatHeader,
+  headerActionFromMouse,
   isTextInputKey,
-  NORMAL_MODE_PASS_THROUGH_KEYS
-} from '../terminal/keymap.js';
-import { runInstallCli } from '../browser/install.js';
-import { createBrowserRuntime } from '../browser/runtime.js';
+  NORMAL_MODE_PASS_THROUGH_KEYS,
+  TerminalSession
+} from '../terminal/index.js';
 import { parseArgs, usage } from './options.js';
-import { detectKittyPassthrough, detectRenderer } from '../terminal/renderer-detect.js';
 import { createRenderer, renderers } from '../renderers/index.js';
-import { TerminalSession } from '../terminal/session.js';
-import { browserPointFromMouse, formatHeader, headerActionFromMouse } from '../terminal/chrome.js';
 import { errorMessage, fitText } from '../utils.js';
 
-export { parseCommandArgs } from '../browser/command-parser.js';
-export { isTransientCaptureError } from '../browser/frame-capture.js';
-export { browserKeyForTerminalInput, isTextInputKey } from '../terminal/keymap.js';
-export { detectRenderer, detectRendererFromSignals } from '../terminal/renderer-detect.js';
-export { browserPointFromMouse, formatHeader, formatTextPanel, headerActionFromMouse } from '../terminal/chrome.js';
+export { parseCommandArgs, isTransientCaptureError } from '../browser/index.js';
+export {
+  browserKeyForTerminalInput,
+  browserPointFromMouse,
+  detectRenderer,
+  detectRendererFromSignals,
+  formatHeader,
+  formatTextPanel,
+  headerActionFromMouse,
+  isTextInputKey
+} from '../terminal/index.js';
 
 /**
  * @typedef {'auto' | 'kitty' | 'iterm2' | 'block' | 'sixel'} RendererOption

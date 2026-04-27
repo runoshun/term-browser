@@ -1,5 +1,10 @@
-import { prepareRendererState } from '../terminal/renderer-detect.js';
-import { formatFooter, formatHeader, formatTextPanel, timeOnly } from '../terminal/chrome.js';
+import {
+  formatFooter,
+  formatHeader,
+  formatTextPanel,
+  prepareRendererState,
+  timeOnly
+} from '../terminal/index.js';
 import { errorMessage, fitText } from '../utils.js';
 
 /**
