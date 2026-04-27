@@ -1,15 +1,5 @@
 import process from 'node:process';
-import {
-  formatZoom,
-  parseCommandArgs,
-  parseFillCommand,
-  parseMouseWheelCommand,
-  parseSnapshotCommand,
-  parseTargetButtonCommand,
-  parseZoomCommand,
-  requiredSingleArg,
-  splitCommand
-} from './browser-command-parser.js';
+import { browserCommandHelp, commandResult, createBrowserCommandRunner } from './browser-commands.js';
 import {
   controlCommandFromArgs,
   controlUsage,
@@ -37,7 +27,7 @@ import { detectKittyPassthrough, detectRenderer } from './terminal-renderer-dete
 import { createRenderer, renderers } from './renderers/index.js';
 import { TerminalSession } from './terminal-session.js';
 import { browserPointFromMouse, formatHeader, headerActionFromMouse } from './terminal-chrome.js';
-import { errorMessage, fitText, formatValue } from './utils.js';
+import { errorMessage, fitText } from './utils.js';
 
 export { parseCommandArgs } from './browser-command-parser.js';
 export { isTransientCaptureError } from './browser-frame-capture.js';
@@ -222,7 +212,7 @@ const HEADER_REDRAW_INTERVAL_MS = 150;
 async function runControlCli(argv) {
   const options = parseControlArgs(argv);
   if (options.help) {
-    process.stdout.write(controlUsage());
+    process.stdout.write(`${controlUsage()}\n${browserCommandHelp()}\n`);
     return;
   }
 
@@ -397,158 +387,18 @@ export async function runCli(argv) {
     requestRender('', '', { keepMessage: true });
   };
 
-  const commands = {
-    async open(address) {
-      if (!address.trim()) {
-        return requestRender('usage: open <url-or-html-file>');
-      }
-      await runtime.navigate(address);
-      return requestQuietRender('opened');
-    },
-    async scroll(value = '600') {
-      if (!/^-?\d+$/.test(value.trim())) {
-        return requestRender('usage: scroll <pixels>');
-      }
-      await runtime.scroll(Number.parseInt(value, 10));
-      const message = `scrolled ${value.trim()}`;
-      return requestQuietRender(message);
-    },
-    async scrollBy(deltaX, deltaY, { message = 'scrolled' } = {}) {
-      await runtime.scrollBy(deltaX, deltaY);
-      return requestQuietRender(message);
-    },
-    async scrollTo(position) {
-      await runtime.scrollTo(position);
-      const message = position === 'top' ? 'top' : 'bottom';
-      return requestQuietRender(message);
-    },
-    async mousewheel(args) {
-      const { deltaX, deltaY } = parseMouseWheelCommand(args);
-      await runtime.scrollBy(deltaX, deltaY);
-      return requestQuietRender(`scrolled ${deltaX},${deltaY}`);
-    },
-    async reload() {
-      await runtime.reload();
-      return requestQuietRender('reloaded');
-    },
-    async back() {
-      await runtime.back();
-      return requestQuietRender('back');
-    },
-    async forward() {
-      await runtime.forward();
-      return requestQuietRender('forward');
-    },
-    async zoom(value) {
-      const zoom = parseZoomCommand(value);
-      const nextZoom = await runtime.setZoom(zoom);
-      return requestQuietRender(`zoom ${formatZoom(nextZoom)}`);
-    },
-    async zoomBy(delta) {
-      const nextZoom = await runtime.zoomBy(delta);
-      return requestQuietRender(`zoom ${formatZoom(nextZoom)}`);
-    },
-    async resetZoom() {
-      const nextZoom = await runtime.resetZoom();
-      return requestQuietRender(`zoom ${formatZoom(nextZoom)}`);
-    },
-    async snapshot(args) {
-      const snapshotOptions = parseSnapshotCommand(args);
-      const text = await runtime.snapshot(snapshotOptions);
-      return requestRender('snapshot', text);
-    },
-    async click(args) {
-      const { button, target } = parseTargetButtonCommand(args, 'click');
-      await runtime.clickTarget(target, button);
-      return requestQuietRender(`clicked ${target}`);
-    },
-    async dblclick(args) {
-      const { button, target } = parseTargetButtonCommand(args, 'dblclick');
-      await runtime.dblclickTarget(target, button);
-      return requestQuietRender(`dblclicked ${target}`);
-    },
-    async hover(args) {
-      const target = requiredSingleArg(args, 'hover <target>');
-      await runtime.hoverTarget(target);
-      return requestQuietRender(`hovered ${target}`);
-    },
-    async fill(args) {
-      const { submit, target, text } = parseFillCommand(args);
-      await runtime.fillTarget(target, text, { submit });
-      return requestQuietRender(`filled ${target}`);
-    },
-    async type(args) {
-      const text = parseCommandArgs(args).join(' ');
-      if (!text) {
-        return requestRender('usage: type <text>');
-      }
-      await runtime.typeText(text);
-      return requestQuietRender('typed');
-    },
-    async press(args) {
-      const key = requiredSingleArg(args, 'press <key>');
-      await runtime.press(key);
-      return requestQuietRender(`pressed ${key}`);
-    },
-    async check(args) {
-      const target = requiredSingleArg(args, 'check <target>');
-      await runtime.checkTarget(target);
-      return requestQuietRender(`checked ${target}`);
-    },
-    async uncheck(args) {
-      const target = requiredSingleArg(args, 'uncheck <target>');
-      await runtime.uncheckTarget(target);
-      return requestQuietRender(`unchecked ${target}`);
-    },
-    async select(args) {
-      const tokens = parseCommandArgs(args);
-      if (tokens.length < 2) {
-        return requestRender('usage: select <target> <value>');
-      }
-      await runtime.selectTarget(tokens[0], tokens.slice(1).join(' '));
-      return requestQuietRender(`selected ${tokens[0]}`);
-    },
-    async eval(args) {
-      const tokens = parseCommandArgs(args);
-      if (tokens.length === 0) {
-        return requestRender('usage: eval <expression-or-function> [target]');
-      }
-      const result = await runtime.evaluateTarget(tokens[0], tokens[1] || '');
-      return showCommandResult('eval', result);
-    },
-    async runCode(source) {
-      if (!source.trim()) {
-        return requestRender('usage: run-code <page-function>');
-      }
-      const result = await runtime.runCode(source);
-      return showCommandResult('run-code', result);
-    },
-    async js(expression) {
-      if (!expression.trim()) {
-        return requestRender('usage: js <expression>');
-      }
-      const result = await runtime.evaluate(expression);
-      return showCommandResult('js', result);
-    },
+  const { actions: commands, runCommand } = createBrowserCommandRunner({
+    help: () => requestRender('help', browserCommandHelp()),
     quit() {
       quitRequested = true;
       wakeWait();
       return commandResult('quit');
-    }
-  };
-
-  /**
-   * @param {string} label
-   * @param {unknown} result
-   * @returns {CommandResult}
-   */
-  function showCommandResult(label, result) {
-    const text = `${label}: ${formatValue(result)}`;
-    if (text.includes('\n') || text.length > (terminal.width || 80)) {
-      return requestRender(label, text);
-    }
-    return requestRender(text);
-  }
+    },
+    requestQuietRender,
+    requestRender,
+    runtime,
+    terminalWidth: () => terminal.width || 80
+  });
 
   /**
    * @param {string} source
@@ -562,80 +412,6 @@ export async function runCli(argv) {
     const next = controlQueue.then(run, run);
     controlQueue = next.catch(() => {});
     return next;
-  }
-
-  /**
-   * @param {string} source
-   * @returns {Promise<CommandResult>}
-   */
-  async function runCommand(source) {
-    const command = source.trim();
-    if (!command) {
-      setFooterMessage('');
-      return commandResult('');
-    }
-
-    const [name, rest = ''] = splitCommand(command);
-    switch (name) {
-      case 'q':
-      case 'quit':
-      case 'exit':
-        return commands.quit();
-      case 'o':
-      case 'open':
-      case 'goto':
-        return await commands.open(rest);
-      case 'scroll':
-        return await commands.scroll(rest || '600');
-      case 'mousewheel':
-        return await commands.mousewheel(rest);
-      case 'snapshot':
-        return await commands.snapshot(rest);
-      case 'click':
-        return await commands.click(rest);
-      case 'dblclick':
-        return await commands.dblclick(rest);
-      case 'hover':
-        return await commands.hover(rest);
-      case 'fill':
-        return await commands.fill(rest);
-      case 'type':
-        return await commands.type(rest);
-      case 'press':
-        return await commands.press(rest);
-      case 'check':
-        return await commands.check(rest);
-      case 'uncheck':
-        return await commands.uncheck(rest);
-      case 'select':
-        return await commands.select(rest);
-      case 'eval':
-        return await commands.eval(rest);
-      case 'run-code':
-      case 'run':
-        return await commands.runCode(rest);
-      case 'r':
-      case 'redraw':
-      case 'refresh':
-        return requestRender('redraw');
-      case 'reload':
-        return await commands.reload();
-      case 'back':
-        return await commands.back();
-      case 'forward':
-        return await commands.forward();
-      case 'zoom':
-        return await commands.zoom(rest || '1');
-      case 'reset-zoom':
-        return await commands.resetZoom();
-      case 'js':
-        return await commands.js(rest);
-      case 'help':
-      case '?':
-        return requestRender('help', commandHelp());
-      default:
-        return await commands.open(command);
-    }
   }
 
   /**
@@ -676,11 +452,6 @@ export async function runCli(argv) {
         break;
       case 'o': {
         startAddressEdit(runtime.currentUrl());
-        break;
-      }
-      case ':': {
-        const command = await terminal.prompt(':');
-        await runCommand(command);
         break;
       }
       case 'i':
@@ -1025,19 +796,6 @@ export async function runCli(argv) {
   }
 }
 
-/**
- * @param {string} [message]
- * @param {string} [panelText]
- * @returns {CommandResult}
- */
-function commandResult(message = '', panelText = '') {
-  return {
-    message,
-    output: panelText || message,
-    panelText
-  };
-}
-
 /** @returns {string} */
 function commandHelp() {
   return [
@@ -1051,25 +809,12 @@ function commandHelp() {
     '  < / >                     go back/forward',
     '  + / - / 0                 zoom in/out/reset',
     '  Enter/Space/Esc/Backspace/Delete pass through to the page',
-    '  o / :                     edit address / command prompt',
+    '  o                         edit address',
     '  r/R                       redraw/reload',
     '  q                         quit',
     '',
-    'Commands:',
-    '  open/goto <url-or-file>',
-    '  snapshot [target] [--depth N] [--boxes]',
-    '  click <target|x,y|x y> [button]',
-    '  dblclick <target> [button]',
-    '  hover <target>',
-    '  fill <target> <text> [--submit]',
-    '  type <text>',
-    '  press <key>',
-    '  check/uncheck <target>',
-    '  select <target> <value>',
-    '  eval <expression-or-function> [target]',
-    '  run-code <async page => ...>',
-    '  scroll <pixels> / mousewheel <dx> <dy>',
-    '  reload / back / forward / zoom / reset-zoom / quit'
+    'External control:',
+    '  term-browser cmd <command> [args...]'
   ].join('\n');
 }
 

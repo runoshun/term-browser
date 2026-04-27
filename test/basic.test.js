@@ -22,6 +22,11 @@ import {
   sendControlCommand
 } from '../src/control-socket.js';
 import {
+  browserCommandHelp,
+  commandResult,
+  createBrowserCommandRunner
+} from '../src/browser-commands.js';
+import {
   buildPlaywrightInstallArgs,
   parseInstallArgs
 } from '../src/browser-install.js';
@@ -258,6 +263,32 @@ test('control server can receive an external command', async (context) => {
     await server.close();
     rmSync(directory, { recursive: true, force: true });
   }
+});
+
+test('browser command runner dispatches external control commands', async () => {
+  const calls = [];
+  const runner = createBrowserCommandRunner({
+    help: () => commandResult('help', browserCommandHelp()),
+    quit: () => {
+      calls.push(['quit']);
+      return commandResult('quit');
+    },
+    requestQuietRender: (message = '') => commandResult(message),
+    requestRender: (message = '', panelText = '') => commandResult(message, panelText),
+    runtime: fakeCommandRuntime(calls),
+    terminalWidth: () => 80
+  });
+
+  assert.equal((await runner.runCommand('scroll -120')).message, 'scrolled -120');
+  assert.deepEqual(calls.shift(), ['scroll', -120]);
+
+  assert.equal((await runner.runCommand('zoom 125%')).message, 'zoom 125%');
+  assert.deepEqual(calls.shift(), ['setZoom', 1.25]);
+
+  assert.equal((await runner.runCommand('help')).panelText, browserCommandHelp());
+
+  assert.equal((await runner.runCommand('quit')).message, 'quit');
+  assert.deepEqual(calls.shift(), ['quit']);
 });
 
 test('formatTextPanel overwrites the full terminal line width', () => {
@@ -515,28 +546,6 @@ test('transient capture errors are recognized', () => {
   assert.equal(isTransientCaptureError(new Error('renderer failed')), false);
 });
 
-test('terminal prompt can consume command text batched after prompt key', () => {
-  const terminal = createInputTerminal();
-  terminal.keyQueue.push(...'snapshot --boxes', '\r');
-
-  assert.deepEqual(terminal.takeQueuedPromptInput(), {
-    complete: true,
-    text: 'snapshot --boxes'
-  });
-  assert.equal(terminal.keyQueue.length, 0);
-});
-
-test('terminal prompt can prefill incomplete queued command text', () => {
-  const terminal = createInputTerminal();
-  terminal.keyQueue.push(...'snapshot');
-
-  assert.deepEqual(terminal.takeQueuedPromptInput(), {
-    complete: false,
-    text: 'snapshot'
-  });
-  assert.equal(terminal.keyQueue.length, 0);
-});
-
 function createInputTerminal() {
   return new TerminalSession({
     altScreen: false,
@@ -552,6 +561,87 @@ function createInputTerminal() {
       write() {}
     }
   });
+}
+
+function fakeCommandRuntime(calls) {
+  return {
+    async navigate(address) {
+      calls.push(['navigate', address]);
+    },
+    async scroll(deltaY) {
+      calls.push(['scroll', deltaY]);
+    },
+    async scrollBy(deltaX, deltaY) {
+      calls.push(['scrollBy', deltaX, deltaY]);
+    },
+    async scrollTo(position) {
+      calls.push(['scrollTo', position]);
+    },
+    async reload() {
+      calls.push(['reload']);
+    },
+    async back() {
+      calls.push(['back']);
+    },
+    async forward() {
+      calls.push(['forward']);
+    },
+    async setZoom(value) {
+      calls.push(['setZoom', value]);
+      return value;
+    },
+    async zoomBy(delta) {
+      calls.push(['zoomBy', delta]);
+      return 1 + delta;
+    },
+    async resetZoom() {
+      calls.push(['resetZoom']);
+      return 1;
+    },
+    async snapshot() {
+      calls.push(['snapshot']);
+      return 'snapshot text';
+    },
+    async clickTarget(target, button) {
+      calls.push(['clickTarget', target, button]);
+    },
+    async dblclickTarget(target, button) {
+      calls.push(['dblclickTarget', target, button]);
+    },
+    async hoverTarget(target) {
+      calls.push(['hoverTarget', target]);
+    },
+    async fillTarget(target, text, options) {
+      calls.push(['fillTarget', target, text, options]);
+    },
+    async typeText(text) {
+      calls.push(['typeText', text]);
+    },
+    async press(key) {
+      calls.push(['press', key]);
+    },
+    async checkTarget(target) {
+      calls.push(['checkTarget', target]);
+    },
+    async uncheckTarget(target) {
+      calls.push(['uncheckTarget', target]);
+    },
+    async selectTarget(target, value) {
+      calls.push(['selectTarget', target, value]);
+    },
+    async evaluateTarget(expression, target) {
+      calls.push(['evaluateTarget', expression, target]);
+      return 'result';
+    },
+    async runCode(source) {
+      calls.push(['runCode', source]);
+      return 'result';
+    },
+    async evaluate(expression) {
+      calls.push(['evaluate', expression]);
+      return 'result';
+    }
+  };
 }
 
 function stripAnsi(value) {

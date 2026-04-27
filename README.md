@@ -21,7 +21,7 @@ bin/term-browser examples/demo.html --renderer block
 
 The runtime uses direct `playwright-core` for fast screenshots. It exposes a
 small browser-control command subset through external `term-browser cmd`
-control and the interactive `:` prompt. The CLI does not call `timg`.
+control. The CLI does not call `timg`.
 
 ## Usage
 
@@ -99,7 +99,6 @@ keyboard and mouse console:
 - Left click in the page: click the page at the terminal cell position.
 - Mouse wheel: scroll down/up.
 - `o`: edit the header address bar.
-- `:`: open the command prompt.
 - `i`: enter input mode. Text keys are sent to the page; `Esc` is sent to the
   page and returns to normal mode.
 - `j` / `k` / `h` / `l`: scroll down/up/left/right.
@@ -112,27 +111,6 @@ keyboard and mouse console:
 - `r`: redraw now.
 - `R`: reload the page.
 - `?`: show the key summary.
-
-Command prompt examples:
-
-```text
-:open https://example.com
-:snapshot --boxes
-:click e5
-:fill e8 "search text" --submit
-:type "more text"
-:press Enter
-:scroll 900
-:reload
-:back
-:forward
-:zoom 125%
-:reset-zoom
-:eval "el => el.textContent" e5
-:run-code async page => page.url()
-:js document.title
-:quit
-```
 
 Local HTML files are served through a temporary `127.0.0.1` HTTP server instead
 of `file://`, so local smoke tests and browser navigation use the same path.
@@ -153,23 +131,23 @@ bin/term-browser cmd --session tb --json eval "() => location.href"
 bin/term-browser cmd --session tb quit
 ```
 
-The same commands are also available through the interactive `:` prompt:
+External control commands:
 
 ```text
-:snapshot [target] [--depth N] [--boxes]
-:click <target|x,y|x y> [button]
-:dblclick <target> [button]
-:hover <target>
-:fill <target> <text> [--submit]
-:type <text>
-:press <key>
-:check <target>
-:uncheck <target>
-:select <target> <value>
-:eval <expression-or-function> [target]
-:run-code <async page => ...>
-:zoom <factor|percent>
-:reset-zoom
+open/goto <url-or-file>
+snapshot [target] [--depth N] [--boxes]
+click <target|x,y|x y> [button]
+dblclick <target|x,y|x y> [button]
+hover <target|x,y|x y>
+fill <target> <text> [--submit]
+type <text>
+press <key>
+check/uncheck <target>
+select <target> <value>
+eval <expression-or-function> [target]
+run-code <async page => ...>
+scroll <pixels> / mousewheel <dx> <dy>
+reload / back / forward / zoom / reset-zoom / quit
 ```
 
 `snapshot` returns refs such as `e5` that can be reused by `click`, `fill`,

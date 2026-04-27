@@ -176,7 +176,7 @@ function keyGuide({ addressEditing = false, inputMode = false } = {}) {
   if (inputMode) {
     return 'type page | Esc pass+normal | Enter/Space/Backspace/Delete pass';
   }
-  return 'i input | j/k/h/l scroll | g/G top/bottom | C-f/C-b half | </> nav | +/-/0 zoom | o/: cmd | q quit';
+  return 'i input | j/k/h/l scroll | g/G top/bottom | C-f/C-b half | </> nav | +/-/0 zoom | o address | q quit';
 }
 
 /**

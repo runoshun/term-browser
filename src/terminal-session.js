@@ -1,4 +1,3 @@
-import { createInterface } from 'node:readline/promises';
 import { openSync } from 'node:fs';
 import tty from 'node:tty';
 import { toPositiveInteger } from './utils.js';
@@ -113,12 +112,6 @@ import { toPositiveInteger } from './utils.js';
  * @typedef {object} PendingKeyRead
  * @property {(value: TerminalInputEvent) => void} resolve Promise resolver waiting for the next input event.
  * @property {ReturnType<typeof setTimeout>} timer Timeout that resolves the read with an empty string.
- */
-
-/**
- * @typedef {object} QueuedPromptInput
- * @property {boolean} complete Whether queued text included Enter.
- * @property {string} text Text collected from queued key events.
  */
 
 /**
@@ -363,78 +356,6 @@ export class TerminalSession {
     const headerRows = toPositiveInteger(layout.headerRows);
     if (headerRows <= 0) return;
     this.output.write(`\x1b[1;1H\x1b[2K${header}`);
-  }
-
-  /**
-   * @param {string} label Prompt label written on the last terminal row.
-   * @param {{ initialText?: string }} [options] Prompt seed text.
-   * @returns {Promise<string>} User-entered text.
-   */
-  async prompt(label, { initialText = '' } = {}) {
-    if (!this.isTerminalDisplay || !this.activeInput) return '';
-    this.disableMouseTracking();
-    if (this.rawModeActive) {
-      this.activeInput.off('data', this.onData);
-      this.activeInput.setRawMode(false);
-      this.rawModeActive = false;
-    }
-
-    const row = toPositiveInteger(this.output.rows) || 24;
-    this.output.write(`\x1b[${row};1H\x1b[2K${label}`);
-    this.output.write('\x1b[?25h');
-    const queuedInput = this.takeQueuedPromptInput();
-    let readline;
-    let answer = '';
-    try {
-      if (queuedInput.complete) {
-        answer = queuedInput.text;
-        this.output.write(`${answer}\n`);
-      } else {
-        readline = createInterface({
-          input: /** @type {import('node:stream').Readable} */ (this.activeInput),
-          output: /** @type {import('node:stream').Writable} */ (this.output),
-          terminal: true
-        });
-        const seedText = queuedInput.text || initialText;
-        if (seedText) readline.write(seedText);
-        answer = await readline.question('');
-      }
-    } finally {
-      readline?.close();
-      this.output.write('\x1b[?25l');
-      this.activeInput.setRawMode(true);
-      this.activeInput.resume();
-      this.activeInput.on('data', this.onData);
-      this.rawModeActive = true;
-      this.enableMouseTracking();
-    }
-    return answer;
-  }
-
-  /**
-   * @returns {QueuedPromptInput} Prompt-compatible text already present in the key queue.
-   */
-  takeQueuedPromptInput() {
-    let text = '';
-    let consumed = 0;
-    for (const value of this.keyQueue) {
-      if (typeof value !== 'string') break;
-      consumed += 1;
-      if (value === '\r' || value === '\n') {
-        this.keyQueue.splice(0, consumed);
-        return { complete: true, text };
-      }
-      if (value === '\b' || value === '\x7f') {
-        text = text.slice(0, -1);
-      } else {
-        text += value;
-      }
-    }
-
-    if (consumed > 0) {
-      this.keyQueue.splice(0, consumed);
-    }
-    return { complete: false, text };
   }
 
   /**

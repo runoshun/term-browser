@@ -85,15 +85,12 @@ Options:
   --no-display               Capture screenshots and print metadata only.
   -h, --help                 Show this help.
 
-Commands:
+Keyboard And Mouse:
   Header < / >               Go back/forward.
   Header address bar         Click to edit the current address.
   Left click                 Click the page at the terminal cell position.
   Mouse wheel                Scroll down/up.
   o                          Edit the header address bar.
-  :                          Open command prompt: open, snapshot, click, fill,
-                             type, press, scroll, reload, back, forward,
-                             eval, run-code, js, quit.
   i                          Enter input mode.
   j / k / h / l              Scroll down/up/left/right.
   g / G                      Scroll to top/bottom.
