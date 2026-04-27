@@ -1,6 +1,6 @@
 import { openSync } from 'node:fs';
 import tty from 'node:tty';
-import { toPositiveInteger } from './utils.js';
+import { toPositiveInteger } from '../utils.js';
 
 /**
  * @typedef {object} TerminalInput

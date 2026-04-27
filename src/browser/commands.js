@@ -8,8 +8,8 @@ import {
   parseZoomCommand,
   requiredSingleArg,
   splitCommand
-} from './browser-command-parser.js';
-import { formatValue } from './utils.js';
+} from './command-parser.js';
+import { formatValue } from '../utils.js';
 
 /**
  * @typedef {object} BrowserRuntime

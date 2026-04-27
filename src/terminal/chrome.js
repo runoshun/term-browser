@@ -1,4 +1,4 @@
-import { fitText } from './utils.js';
+import { fitText } from '../utils.js';
 
 /**
  * @typedef {'back' | 'forward' | 'address' | ''} HeaderAction

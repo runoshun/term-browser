@@ -4,7 +4,7 @@ import { createRequire } from 'node:module';
 import os from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { errorMessage, isRecord, validateStringArrayProperty } from './utils.js';
+import { errorMessage, isRecord, validateStringArrayProperty } from '../utils.js';
 
 const DEFAULT_CHROMIUM_ARGS = ['--no-sandbox', '--disable-dev-shm-usage'];
 

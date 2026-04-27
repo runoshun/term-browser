@@ -2,7 +2,7 @@ import { mkdirSync, unlinkSync } from 'node:fs';
 import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
-import { errorMessage } from './utils.js';
+import { errorMessage } from '../utils.js';
 
 const MAX_CONTROL_REQUEST_BYTES = 1024 * 1024;
 

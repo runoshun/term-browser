@@ -1,4 +1,4 @@
-import { isRecord, validateStringArrayProperty } from './utils.js';
+import { isRecord, validateStringArrayProperty } from '../utils.js';
 
 /**
  * @typedef {'auto'|'kitty'|'iterm2'|'block'|'sixel'} RendererName

@@ -1,6 +1,6 @@
-import { prepareRendererState } from './terminal-renderer-detect.js';
-import { formatFooter, formatHeader, formatTextPanel, timeOnly } from './terminal-chrome.js';
-import { errorMessage, fitText } from './utils.js';
+import { prepareRendererState } from '../terminal/renderer-detect.js';
+import { formatFooter, formatHeader, formatTextPanel, timeOnly } from '../terminal/chrome.js';
+import { errorMessage, fitText } from '../utils.js';
 
 /**
  * @typedef {object} CellOption

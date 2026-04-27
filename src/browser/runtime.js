@@ -1,10 +1,10 @@
 import path from 'node:path';
-import { createBrowserLaunchConfig, launchBrowser } from './browser-launch.js';
+import { createBrowserLaunchConfig, launchBrowser } from './launch.js';
 import { createLocalServer, isLocalFile } from './local-file-server.js';
 
 /**
- * @typedef {import('./browser-launch.js').BrowserLaunchOptions} BrowserRuntimeOptions
- * @typedef {import('./browser-launch.js').BrowserLaunchConfig} BrowserLaunchConfig
+ * @typedef {import('./launch.js').BrowserLaunchOptions} BrowserRuntimeOptions
+ * @typedef {import('./launch.js').BrowserLaunchConfig} BrowserLaunchConfig
  *
  * @typedef {object} BrowserRuntimeConfig
  * @property {string} cwd Directory used to resolve local file addresses.
