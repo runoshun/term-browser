@@ -6,71 +6,54 @@ import { errorMessage } from "../utils.js";
 
 const MAX_CONTROL_REQUEST_BYTES = 1024 * 1024;
 
-/**
- * Common fields returned by a control command handler.
- *
- * @typedef {object} ControlCommandResult
- * @property {string} [message]
- * @property {string} [output]
- * @property {string} [panelText]
- * @property {string} [url]
- */
+export type ControlCommandResult = {
+  message?: string | undefined;
+  output?: string | undefined;
+  panelText?: string | undefined;
+  url?: string | undefined;
+};
 
-/**
- * @callback ControlCommandHandler
- * @param {string} command
- * @returns {ControlCommandResult|Promise<ControlCommandResult>}
- */
+export type ControlCommandHandler = (
+  command: string,
+) => ControlCommandResult | Promise<ControlCommandResult>;
 
-/**
- * @typedef {object} ControlServerOptions
- * @property {ControlCommandHandler} onCommand
- * @property {string} sessionName
- * @property {string} [socketPath]
- */
+export type ControlServerOptions = {
+  onCommand: ControlCommandHandler;
+  sessionName: string;
+  socketPath?: string | undefined;
+};
 
-/**
- * @typedef {object} ControlServerHandle
- * @property {string} path
- * @property {() => Promise<void>} close
- */
+export type ControlServerHandle = {
+  close: () => Promise<void>;
+  path: string;
+};
 
-/**
- * @typedef {object} SendControlCommandOptions
- * @property {string} command
- * @property {string} sessionName
- * @property {string} [socketPath]
- * @property {number} [timeoutMs]
- */
+export type SendControlCommandOptions = {
+  command: string;
+  sessionName: string;
+  socketPath?: string | undefined;
+  timeoutMs?: number | undefined;
+};
 
-/**
- * @typedef {object} ControlResponse
- * @property {boolean} ok
- * @property {string} [error]
- * @property {string} [message]
- * @property {string} [output]
- * @property {string} [panelText]
- * @property {string} [url]
- */
+export type ControlResponse = {
+  error?: string | undefined;
+  message?: string | undefined;
+  ok: boolean;
+  output?: string | undefined;
+  panelText?: string | undefined;
+  url?: string | undefined;
+};
 
-/**
- * Parsed options for `term-browser cmd`.
- *
- * @typedef {object} ControlCliOptions
- * @property {string[]} commandArgs
- * @property {boolean} help
- * @property {boolean} json
- * @property {string} sessionName
- * @property {string} socketPath
- * @property {number} timeoutMs
- */
+export type ControlCliOptions = {
+  commandArgs: string[];
+  help: boolean;
+  json: boolean;
+  sessionName: string;
+  socketPath: string;
+  timeoutMs: number;
+};
 
-/**
- * @param {string} sessionName
- * @param {string} [explicitPath]
- * @returns {string}
- */
-export function controlSocketPath(sessionName, explicitPath = "") {
+export function controlSocketPath(sessionName: string, explicitPath = ""): string {
   if (explicitPath) return explicitPath;
 
   const uid = typeof process.getuid === "function" ? process.getuid() : "user";
@@ -79,11 +62,11 @@ export function controlSocketPath(sessionName, explicitPath = "") {
   return path.join(root, "term-browser", `${session}.sock`);
 }
 
-/**
- * @param {ControlServerOptions} options
- * @returns {Promise<ControlServerHandle>}
- */
-export async function createControlServer({ onCommand, sessionName, socketPath }) {
+export async function createControlServer({
+  onCommand,
+  sessionName,
+  socketPath,
+}: ControlServerOptions): Promise<ControlServerHandle> {
   const resolvedSocketPath = controlSocketPath(sessionName, socketPath);
   mkdirSync(path.dirname(resolvedSocketPath), { recursive: true, mode: 0o700 });
   await removeStaleSocket(resolvedSocketPath);
@@ -107,10 +90,7 @@ export async function createControlServer({ onCommand, sessionName, socketPath }
       if (input.trim()) respond();
     });
 
-    /**
-     * @returns {Promise<void>}
-     */
-    async function respond() {
+    async function respond(): Promise<void> {
       if (handled) return;
       handled = true;
       try {
@@ -123,7 +103,7 @@ export async function createControlServer({ onCommand, sessionName, socketPath }
     }
   });
 
-  await new Promise((resolve, reject) => {
+  await new Promise<void>((resolve, reject) => {
     server.once("error", reject);
     server.listen(resolvedSocketPath, () => {
       server.off("error", reject);
@@ -134,7 +114,7 @@ export async function createControlServer({ onCommand, sessionName, socketPath }
   return {
     path: resolvedSocketPath,
     async close() {
-      await new Promise((resolve, reject) => {
+      await new Promise<void>((resolve, reject) => {
         server.close((error) => (error ? reject(error) : resolve()));
       }).catch((error) => {
         if (error?.code !== "ERR_SERVER_NOT_RUNNING") throw error;
@@ -148,15 +128,16 @@ export async function createControlServer({ onCommand, sessionName, socketPath }
   };
 }
 
-/**
- * @param {SendControlCommandOptions} options
- * @returns {Promise<ControlResponse>}
- */
-export async function sendControlCommand({ command, sessionName, socketPath, timeoutMs = 5000 }) {
+export async function sendControlCommand({
+  command,
+  sessionName,
+  socketPath,
+  timeoutMs = 5000,
+}: SendControlCommandOptions): Promise<ControlResponse> {
   const resolvedSocketPath = controlSocketPath(sessionName, socketPath);
   const payload = JSON.stringify({ command }) + "\n";
 
-  return await new Promise((resolve, reject) => {
+  return await new Promise<ControlResponse>((resolve, reject) => {
     const socket = net.createConnection(resolvedSocketPath);
     let output = "";
     let finished = false;
@@ -167,7 +148,7 @@ export async function sendControlCommand({ command, sessionName, socketPath, tim
       reject(new Error(`term-browser control command timed out after ${timeoutMs}ms`));
     }, timeoutMs);
 
-    const finish = (callback) => {
+    const finish = (callback: () => void) => {
       if (finished) return;
       finished = true;
       clearTimeout(timer);
@@ -201,13 +182,8 @@ export async function sendControlCommand({ command, sessionName, socketPath, tim
   });
 }
 
-/**
- * @param {string[]} argv
- * @returns {ControlCliOptions}
- */
-export function parseControlArgs(argv) {
-  /** @type {ControlCliOptions} */
-  const options = {
+export function parseControlArgs(argv: string[]): ControlCliOptions {
+  const options: ControlCliOptions = {
     commandArgs: [],
     help: false,
     json: false,
@@ -282,18 +258,11 @@ export function parseControlArgs(argv) {
   return options;
 }
 
-/**
- * @param {string[]} args
- * @returns {string}
- */
-export function controlCommandFromArgs(args) {
+export function controlCommandFromArgs(args: string[]): string {
   return args.map(quoteCommandArg).join(" ");
 }
 
-/**
- * @returns {string}
- */
-export function controlUsage() {
+export function controlUsage(): string {
   return `Usage:
   term-browser cmd [options] <command> [args...]
 
@@ -311,58 +280,36 @@ Examples:
 `;
 }
 
-/**
- * @param {string} sessionName
- * @returns {string}
- */
-function sanitizeSessionName(sessionName) {
+function sanitizeSessionName(sessionName: string): string {
   const value = String(sessionName || "")
     .trim()
     .replace(/[^A-Za-z0-9_.-]/g, "_");
   return value || "term-browser";
 }
 
-/**
- * @param {string} value
- * @returns {string}
- */
-function quoteCommandArg(value) {
+function quoteCommandArg(value: string): string {
   const text = String(value);
   if (text && !/[\s"'\\]/.test(text)) return text;
   return JSON.stringify(text);
 }
 
-/**
- * @param {string[]} argv
- * @param {number} index
- * @param {string} optionName
- * @returns {string}
- */
-function readControlValue(argv, index, optionName) {
+function readControlValue(argv: string[], index: number, optionName: string): string {
   if (index + 1 >= argv.length) {
     throw new Error(`${optionName} needs a value`);
   }
   return argv[index + 1];
 }
 
-/**
- * @param {string} value
- * @returns {number}
- */
-function parseControlTimeout(value) {
+function parseControlTimeout(value: string): number {
   if (!/^[0-9]+$/.test(value) || Number.parseInt(value, 10) <= 0) {
     throw new Error("--timeout must be a positive integer");
   }
   return Number.parseInt(value, 10);
 }
 
-/**
- * @param {string} socketPath
- * @returns {Promise<void>}
- */
-async function removeStaleSocket(socketPath) {
+async function removeStaleSocket(socketPath: string): Promise<void> {
   const probe = net.createConnection(socketPath);
-  const active = await new Promise((resolve) => {
+  const active = await new Promise<boolean>((resolve) => {
     probe.once("connect", () => {
       probe.end();
       resolve(true);
