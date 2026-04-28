@@ -1,4 +1,4 @@
-export const NORMAL_MODE_PASS_THROUGH_KEYS = new Set([
+export const NORMAL_MODE_PASS_THROUGH_KEYS = new Set<string>([
   "Enter",
   "Space",
   "Escape",
@@ -6,11 +6,7 @@ export const NORMAL_MODE_PASS_THROUGH_KEYS = new Set([
   "Delete",
 ]);
 
-/**
- * @param {string} key
- * @returns {string}
- */
-export function browserKeyForTerminalInput(key) {
+export function browserKeyForTerminalInput(key: string): string {
   switch (key) {
     case "\r":
     case "\n":
@@ -43,10 +39,6 @@ export function browserKeyForTerminalInput(key) {
   }
 }
 
-/**
- * @param {unknown} key
- * @returns {boolean}
- */
-export function isTextInputKey(key) {
+export function isTextInputKey(key: unknown): boolean {
   return typeof key === "string" && key.length === 1 && key >= " " && key !== "\x7f";
 }
