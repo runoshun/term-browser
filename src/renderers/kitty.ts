@@ -1,46 +1,41 @@
 import { toPositiveInteger } from "../utils.js";
 
-/**
- * @typedef {'none' | 'tmux'} KittyPassthrough
- */
+type KittyPassthrough = "none" | "tmux";
 
-/**
- * @typedef {object} KittyRenderOptions
- * @property {number} [cleanupImageId] Existing kitty image id to delete after rendering.
- * @property {number} [cols] Terminal columns to reserve for the image.
- * @property {number} [imageId] Kitty image id for placement and later cleanup.
- * @property {number} [placementId] Kitty placement id. Defaults to 1.
- * @property {number} [rows] Terminal rows to reserve for the image.
- * @property {KittyPassthrough} [passthrough] Escape wrapping mode for multiplexers.
- */
+type KittyRenderOptions = {
+  cleanupImageId?: number | undefined;
+  cols?: number | undefined;
+  imageId?: number | undefined;
+  passthrough?: KittyPassthrough | undefined;
+  placementId?: number | undefined;
+  rows?: number | undefined;
+};
 
-/**
- * @typedef {object} KittyPlaceholderOptions
- * @property {number} [cleanupImageId]
- * @property {number} cols
- * @property {number} imageId
- * @property {number} placementId
- * @property {number} rows
- * @property {KittyPassthrough} passthrough
- */
+type KittyPlaceholderOptions = {
+  cleanupImageId?: number | undefined;
+  cols: number;
+  imageId: number;
+  passthrough: KittyPassthrough;
+  placementId: number;
+  rows: number;
+};
 
-/**
- * @typedef {object} KittyCleanupOptions
- * @property {number} [imageId] Kitty image id to delete.
- * @property {KittyPassthrough} [passthrough] Escape wrapping mode for multiplexers.
- */
+type KittyCleanupOptions = {
+  imageId?: number | undefined;
+  passthrough?: KittyPassthrough | undefined;
+};
 
-/**
- * Render a PNG using the kitty graphics protocol.
- *
- * @param {Buffer} pngBuffer PNG image bytes.
- * @param {KittyRenderOptions} [options] Kitty graphics layout and passthrough options.
- * @returns {Promise<string>} Kitty graphics commands and terminal cursor advance.
- */
 export async function renderKitty(
-  pngBuffer,
-  { cleanupImageId, cols, imageId, placementId = 1, rows, passthrough = "none" } = {},
-) {
+  pngBuffer: Buffer,
+  {
+    cleanupImageId,
+    cols,
+    imageId,
+    placementId = 1,
+    rows,
+    passthrough = "none",
+  }: KittyRenderOptions = {},
+): Promise<string> {
   const base64 = pngBuffer.toString("base64");
   const chunks = base64.match(/.{1,4096}/g) || [""];
   const colCount = toPositiveInteger(cols);
@@ -80,34 +75,23 @@ export async function renderKitty(
   );
 }
 
-/**
- * @param {KittyCleanupOptions} [options] Kitty cleanup target.
- * @returns {string} Kitty delete command, or an empty string when no image id is valid.
- */
-export function renderKittyCleanup({ imageId, passthrough = "none" } = {}) {
+export function renderKittyCleanup({
+  imageId,
+  passthrough = "none",
+}: KittyCleanupOptions = {}): string {
   const image = toPositiveInteger(imageId);
   if (!image) return "";
   return wrapPassthrough(`\x1b_Ga=d,d=I,i=${image},q=2\x1b\\`, passthrough);
 }
 
-/**
- * @param {number} more Kitty continuation flag.
- * @param {number} image Kitty image id, or 0 when omitted.
- * @returns {string} Kitty graphics chunk prefix.
- */
-function chunkPrefix(more, image) {
+function chunkPrefix(more: number, image: number): string {
   return [image ? "q=2" : "", `m=${more}`].filter(Boolean).join(",");
 }
 
-/**
- * @param {string[]} chunks Base64 image chunks.
- * @param {KittyPlaceholderOptions} options Placeholder layout.
- * @returns {string} Kitty image data, unicode placeholders, and optional cleanup command.
- */
 function renderKittyPlaceholder(
-  chunks,
-  { cleanupImageId, cols, imageId, placementId, rows, passthrough },
-) {
+  chunks: string[],
+  { cleanupImageId, cols, imageId, placementId, rows, passthrough }: KittyPlaceholderOptions,
+): string {
   const layout = [
     `i=${imageId}`,
     placementId ? `p=${placementId}` : "",
@@ -131,11 +115,15 @@ function renderKittyPlaceholder(
   );
 }
 
-/**
- * @param {{ cols: number, imageId: number, rows: number }} options Placeholder cell layout.
- * @returns {string} Unicode placeholder grid for kitty's tmux passthrough path.
- */
-function renderPlaceholderCells({ cols, imageId, rows }) {
+function renderPlaceholderCells({
+  cols,
+  imageId,
+  rows,
+}: {
+  cols: number;
+  imageId: number;
+  rows: number;
+}): string {
   if (rows > ROW_COLUMN_DIACRITICS.length) {
     throw new Error(
       `kitty unicode placeholders support up to ${ROW_COLUMN_DIACRITICS.length} rows`,
@@ -144,7 +132,7 @@ function renderPlaceholderCells({ cols, imageId, rows }) {
 
   const color = placeholderColor(imageId);
   const cell = String.fromCodePoint(0x10eeee);
-  const lines = [];
+  const lines: string[] = [];
   for (let row = 0; row < rows; row += 1) {
     lines.push(
       `${color}${cell}${String.fromCodePoint(ROW_COLUMN_DIACRITICS[row])}${cell.repeat(cols - 1)}\x1b[39m`,
@@ -153,33 +141,20 @@ function renderPlaceholderCells({ cols, imageId, rows }) {
   return `${lines.join("\n")}\n`;
 }
 
-/**
- * @param {number} imageId Kitty image id.
- * @returns {string} ANSI foreground color encoding the image id.
- */
-function placeholderColor(imageId) {
+function placeholderColor(imageId: number): string {
   const red = (imageId >> 16) & 0xff;
   const green = (imageId >> 8) & 0xff;
   const blue = imageId & 0xff;
   return `\x1b[38;2;${red};${green};${blue}m`;
 }
 
-/**
- * @param {number} rows Rendered row count, or 0 when unknown.
- * @returns {string} Cursor movement after an image render.
- */
-function cursorAdvance(rows) {
+function cursorAdvance(rows: number): string {
   if (!rows) return "\n";
   const down = rows - 1;
   return `${down > 0 ? `\x1b[${down}B` : ""}\n`;
 }
 
-/**
- * @param {string} command Raw kitty graphics command.
- * @param {KittyPassthrough} passthrough Escape wrapping mode.
- * @returns {string} Command wrapped for the selected passthrough mode.
- */
-function wrapPassthrough(command, passthrough) {
+function wrapPassthrough(command: string, passthrough: KittyPassthrough): string {
   if (passthrough === "none") return command;
   if (passthrough === "tmux") {
     return `\x1bPtmux;${command.replaceAll("\x1b", "\x1b\x1b")}\x1b\\`;
@@ -187,8 +162,7 @@ function wrapPassthrough(command, passthrough) {
   throw new Error(`unknown kitty passthrough mode: ${passthrough}`);
 }
 
-/** @type {number[]} */
-const ROW_COLUMN_DIACRITICS = [
+const ROW_COLUMN_DIACRITICS: number[] = [
   0x0305, 0x030d, 0x030e, 0x0310, 0x0312, 0x033d, 0x033e, 0x033f, 0x0346, 0x034a, 0x034b, 0x034c,
   0x0350, 0x0351, 0x0352, 0x0357, 0x035b, 0x0363, 0x0364, 0x0365, 0x0366, 0x0367, 0x0368, 0x0369,
   0x036a, 0x036b, 0x036c, 0x036d, 0x036e, 0x036f, 0x0483, 0x0484, 0x0485, 0x0486, 0x0487, 0x0592,
