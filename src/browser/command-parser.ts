@@ -1,38 +1,32 @@
-/**
- * @typedef {object} SnapshotCommand
- * @property {boolean} boxes
- * @property {number | undefined} depth
- * @property {string} target
- *
- * @typedef {object} TargetButtonCommand
- * @property {string} button
- * @property {string} target
- *
- * @typedef {object} FillCommand
- * @property {boolean} submit
- * @property {string} target
- * @property {string} text
- *
- * @typedef {object} MouseWheelCommand
- * @property {number} deltaX
- * @property {number} deltaY
- */
+export type SnapshotCommand = {
+  boxes: boolean;
+  depth: number | undefined;
+  target: string;
+};
 
-/**
- * @param {string} command
- * @returns {[string, string]}
- */
-export function splitCommand(command) {
+export type TargetButtonCommand = {
+  button: string;
+  target: string;
+};
+
+export type FillCommand = {
+  submit: boolean;
+  target: string;
+  text: string;
+};
+
+export type MouseWheelCommand = {
+  deltaX: number;
+  deltaY: number;
+};
+
+export function splitCommand(command: string): [string, string] {
   const match = command.match(/^(\S+)(?:\s+([\s\S]*))?$/);
   return match ? [match[1], match[2] || ""] : ["", ""];
 }
 
-/**
- * @param {string} source
- * @returns {string[]}
- */
-export function parseCommandArgs(source) {
-  const args = [];
+export function parseCommandArgs(source: string): string[] {
+  const args: string[] = [];
   let current = "";
   let quote = "";
   let escaping = false;
@@ -75,13 +69,9 @@ export function parseCommandArgs(source) {
   return args;
 }
 
-/**
- * @param {string} source
- * @returns {SnapshotCommand}
- */
-export function parseSnapshotCommand(source) {
+export function parseSnapshotCommand(source: string): SnapshotCommand {
   const tokens = parseCommandArgs(source);
-  const options = { boxes: false, depth: undefined, target: "" };
+  const options: SnapshotCommand = { boxes: false, depth: undefined, target: "" };
   for (let index = 0; index < tokens.length; index += 1) {
     const token = tokens[index];
     if (token === "--boxes") {
@@ -100,12 +90,7 @@ export function parseSnapshotCommand(source) {
   return options;
 }
 
-/**
- * @param {string} source
- * @param {string} commandName
- * @returns {TargetButtonCommand}
- */
-export function parseTargetButtonCommand(source, commandName) {
+export function parseTargetButtonCommand(source: string, commandName: string): TargetButtonCommand {
   const tokens = parseCommandArgs(source);
   if (tokens.length === 0) {
     throw new Error(`usage: ${commandName} <target|x,y|x y> [button]`);
@@ -122,18 +107,14 @@ export function parseTargetButtonCommand(source, commandName) {
   };
 }
 
-/**
- * @param {string} source
- * @returns {FillCommand}
- */
-export function parseFillCommand(source) {
+export function parseFillCommand(source: string): FillCommand {
   const tokens = parseCommandArgs(source);
   if (tokens.length < 2) {
     throw new Error("usage: fill <target> <text> [--submit]");
   }
   const [target, ...rest] = tokens;
   let submit = false;
-  const textTokens = [];
+  const textTokens: string[] = [];
   for (const token of rest) {
     if (token === "--submit") {
       submit = true;
@@ -146,11 +127,7 @@ export function parseFillCommand(source) {
   return { submit, target, text };
 }
 
-/**
- * @param {string} source
- * @returns {MouseWheelCommand}
- */
-export function parseMouseWheelCommand(source) {
+export function parseMouseWheelCommand(source: string): MouseWheelCommand {
   const tokens = parseCommandArgs(source);
   if (tokens.length === 1 && /^-?\d+$/.test(tokens[0])) {
     return { deltaX: 0, deltaY: Number.parseInt(tokens[0], 10) };
@@ -164,11 +141,7 @@ export function parseMouseWheelCommand(source) {
   throw new Error("usage: mousewheel <dx> <dy>");
 }
 
-/**
- * @param {string} source
- * @returns {number}
- */
-export function parseZoomCommand(source) {
+export function parseZoomCommand(source: string): number {
   const value = source.trim();
   if (!value) throw new Error("usage: zoom <factor|percent>");
   const match = value.match(/^([0-9]+(?:\.[0-9]+)?)(%)?$/);
@@ -179,41 +152,23 @@ export function parseZoomCommand(source) {
   return zoom;
 }
 
-/**
- * @param {number} value
- * @returns {string}
- */
-export function formatZoom(value) {
+export function formatZoom(value: number): string {
   return `${Math.round(value * 100)}%`;
 }
 
-/**
- * @param {string} source
- * @param {string} usageText
- * @returns {string}
- */
-export function requiredSingleArg(source, usageText) {
+export function requiredSingleArg(source: string, usageText: string): string {
   const tokens = parseCommandArgs(source);
   if (tokens.length !== 1) throw new Error(`usage: ${usageText}`);
   return tokens[0];
 }
 
-/**
- * @param {string | undefined} value
- * @param {string} optionName
- * @returns {number}
- */
-function parseNonNegativeCommandInteger(value, optionName) {
+function parseNonNegativeCommandInteger(value: string | undefined, optionName: string): number {
   if (!/^[0-9]+$/.test(String(value || ""))) {
     throw new Error(`${optionName} must be a non-negative integer`);
   }
   return Number.parseInt(value, 10);
 }
 
-/**
- * @param {string} value
- * @returns {boolean}
- */
-function isNumericToken(value) {
+function isNumericToken(value: string): boolean {
   return /^-?\d+(?:\.\d+)?$/.test(value);
 }
