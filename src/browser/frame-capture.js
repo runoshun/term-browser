@@ -3,9 +3,9 @@ import {
   formatHeader,
   formatTextPanel,
   prepareRendererState,
-  timeOnly
-} from '../terminal/index.js';
-import { errorMessage, fitText } from '../utils.js';
+  timeOnly,
+} from "../terminal/index.js";
+import { errorMessage, fitText } from "../utils.js";
 
 /**
  * @typedef {object} CellOption
@@ -85,23 +85,38 @@ import { errorMessage, fitText } from '../utils.js';
  * @param {string} params.lastMessage
  * @returns {BrowserFrame}
  */
-export function captureErrorFrame({ addressEdit, error, inputMode, options, renderer, runtime, terminal, frameNumber, lastMessage }) {
+export function captureErrorFrame({
+  addressEdit,
+  error,
+  inputMode,
+  options,
+  renderer,
+  runtime,
+  terminal,
+  frameNumber,
+  lastMessage,
+}) {
   const layout = terminal.layout({
     cols: options.cols,
     rows: options.rows,
     reservedRows: options.reservedRows,
-    cell: options.cell
+    cell: options.cell,
   });
   const capturedAt = new Date();
   const pageUrl = safeCurrentUrl(runtime);
   const rawMessage = errorMessage(error);
   const message = `error: ${rawMessage}`;
-  const output = options.display ? formatTextPanel(message, layout) : '';
+  const output = options.display ? formatTextPanel(message, layout) : "";
 
   return {
     capturedAt,
     error: rawMessage,
-    footer: formatFooter({ addressEditing: Boolean(addressEdit), inputMode, message: lastMessage, width: layout.cols }),
+    footer: formatFooter({
+      addressEditing: Boolean(addressEdit),
+      inputMode,
+      message: lastMessage,
+      width: layout.cols,
+    }),
     frameNumber,
     header: formatHeader({ addressEdit, loading: false, pageUrl, width: layout.cols }),
     layout,
@@ -110,7 +125,7 @@ export function captureErrorFrame({ addressEdit, error, inputMode, options, rend
     pageUrl,
     renderer: renderer.name,
     screenshotBytes: 0,
-    status: fitText(`term-browser  ${timeOnly(capturedAt)}  ${pageUrl}`, layout.cols)
+    status: fitText(`term-browser  ${timeOnly(capturedAt)}  ${pageUrl}`, layout.cols),
   };
 }
 
@@ -128,12 +143,23 @@ export function captureErrorFrame({ addressEdit, error, inputMode, options, rend
  * @param {string} params.lastMessage
  * @returns {Promise<BrowserFrame>}
  */
-export async function captureFrame({ addressEdit, inputMode, options, panelText, renderer, rendererState, runtime, terminal, frameNumber, lastMessage }) {
+export async function captureFrame({
+  addressEdit,
+  inputMode,
+  options,
+  panelText,
+  renderer,
+  rendererState,
+  runtime,
+  terminal,
+  frameNumber,
+  lastMessage,
+}) {
   const layout = terminal.layout({
     cols: options.cols,
     rows: options.rows,
     reservedRows: options.reservedRows,
-    cell: options.cell
+    cell: options.cell,
   });
 
   await runtime.resize(layout.viewportWidth, layout.viewportHeight);
@@ -145,17 +171,22 @@ export async function captureFrame({ addressEdit, inputMode, options, panelText,
     ? formatTextPanel(panelText, layout)
     : options.display
       ? await renderer.render(screenshot, {
-        ...prepareRendererState(renderer, rendererState, terminal),
-        cols: layout.cols,
-        rows: layout.imageRows,
-        viewportWidth: layout.viewportWidth,
-        viewportHeight: layout.viewportHeight
-      })
-      : '';
+          ...prepareRendererState(renderer, rendererState, terminal),
+          cols: layout.cols,
+          rows: layout.imageRows,
+          viewportWidth: layout.viewportWidth,
+          viewportHeight: layout.viewportHeight,
+        })
+      : "";
 
   return {
     capturedAt,
-    footer: formatFooter({ addressEditing: Boolean(addressEdit), inputMode, message: lastMessage, width: layout.cols }),
+    footer: formatFooter({
+      addressEditing: Boolean(addressEdit),
+      inputMode,
+      message: lastMessage,
+      width: layout.cols,
+    }),
     frameNumber,
     header: formatHeader({ addressEdit, frameNumber, loading, pageUrl, width: layout.cols }),
     layout,
@@ -164,7 +195,7 @@ export async function captureFrame({ addressEdit, inputMode, options, panelText,
     pageUrl,
     renderer: renderer.name,
     screenshotBytes: screenshot.length,
-    status: fitText(`term-browser  ${timeOnly(capturedAt)}  ${pageUrl}`, layout.cols)
+    status: fitText(`term-browser  ${timeOnly(capturedAt)}  ${pageUrl}`, layout.cols),
   };
 }
 
@@ -178,24 +209,36 @@ export async function captureFrame({ addressEdit, inputMode, options, panelText,
  * @param {BrowserRuntime} params.runtime
  * @returns {BrowserFrame}
  */
-export function staleLoadingFrame({ addressEdit, frameNumber, inputMode, lastFrame, lastMessage, runtime }) {
+export function staleLoadingFrame({
+  addressEdit,
+  frameNumber,
+  inputMode,
+  lastFrame,
+  lastMessage,
+  runtime,
+}) {
   const capturedAt = new Date();
   const pageUrl = safeCurrentUrl(runtime) || lastFrame.pageUrl;
   return {
     ...lastFrame,
     capturedAt,
-    footer: formatFooter({ addressEditing: Boolean(addressEdit), inputMode, message: lastMessage, width: lastFrame.layout.cols }),
+    footer: formatFooter({
+      addressEditing: Boolean(addressEdit),
+      inputMode,
+      message: lastMessage,
+      width: lastFrame.layout.cols,
+    }),
     frameNumber,
     header: formatHeader({
       addressEdit,
       frameNumber,
       loading: true,
       pageUrl,
-      width: lastFrame.layout.cols
+      width: lastFrame.layout.cols,
     }),
     loading: true,
     pageUrl,
-    status: fitText(`term-browser  ${timeOnly(capturedAt)}  ${pageUrl}`, lastFrame.layout.cols)
+    status: fitText(`term-browser  ${timeOnly(capturedAt)}  ${pageUrl}`, lastFrame.layout.cols),
   };
 }
 
@@ -214,10 +257,10 @@ export function formatCaptureSummary(frame) {
     `terminal=${layout.cols}x${layout.rows}`,
     `imageRows=${layout.imageRows}`,
     `cell=${layout.cellWidth}x${layout.cellHeight}`,
-    `screenshotBytes=${frame.screenshotBytes}`
+    `screenshotBytes=${frame.screenshotBytes}`,
   ];
   if (frame.error) fields.push(`error=${JSON.stringify(frame.error)}`);
-  return fields.join(' ') + '\n';
+  return fields.join(" ") + "\n";
 }
 
 /**
@@ -227,13 +270,13 @@ export function formatCaptureSummary(frame) {
 export function isTransientCaptureError(error) {
   const message = errorMessage(error);
   return [
-    'Execution context was destroyed',
-    'Cannot find context with specified id',
-    'Inspected target navigated or closed',
-    'Navigation failed because page was closed',
-    'page.evaluate: Target page, context or browser has been closed',
-    'page.screenshot: Target page, context or browser has been closed',
-    'Protocol error (Page.captureScreenshot)'
+    "Execution context was destroyed",
+    "Cannot find context with specified id",
+    "Inspected target navigated or closed",
+    "Navigation failed because page was closed",
+    "page.evaluate: Target page, context or browser has been closed",
+    "page.screenshot: Target page, context or browser has been closed",
+    "Protocol error (Page.captureScreenshot)",
   ].some((part) => message.includes(part));
 }
 
@@ -245,6 +288,6 @@ export function safeCurrentUrl(runtime) {
   try {
     return runtime.currentUrl();
   } catch {
-    return '';
+    return "";
   }
 }

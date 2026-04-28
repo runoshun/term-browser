@@ -1,4 +1,4 @@
-import process from 'node:process';
+import process from "node:process";
 import {
   browserCommandHelp,
   captureErrorFrame,
@@ -10,15 +10,15 @@ import {
   isTransientCaptureError,
   runInstallCli,
   safeCurrentUrl,
-  staleLoadingFrame
-} from '../browser/index.js';
+  staleLoadingFrame,
+} from "../browser/index.js";
 import {
   controlCommandFromArgs,
   controlUsage,
   createControlServer,
   parseControlArgs,
-  sendControlCommand
-} from '../control/index.js';
+  sendControlCommand,
+} from "../control/index.js";
 import {
   browserKeyForTerminalInput,
   browserPointFromMouse,
@@ -28,13 +28,13 @@ import {
   headerActionFromMouse,
   isTextInputKey,
   NORMAL_MODE_PASS_THROUGH_KEYS,
-  TerminalSession
-} from '../terminal/index.js';
-import { parseArgs, usage } from './options.js';
-import { createRenderer, renderers } from '../renderers/index.js';
-import { errorMessage, fitText } from '../utils.js';
+  TerminalSession,
+} from "../terminal/index.js";
+import { parseArgs, usage } from "./options.js";
+import { createRenderer, renderers } from "../renderers/index.js";
+import { errorMessage, fitText } from "../utils.js";
 
-export { parseCommandArgs, isTransientCaptureError } from '../browser/index.js';
+export { parseCommandArgs, isTransientCaptureError } from "../browser/index.js";
 export {
   browserKeyForTerminalInput,
   browserPointFromMouse,
@@ -43,8 +43,8 @@ export {
   formatHeader,
   formatTextPanel,
   headerActionFromMouse,
-  isTextInputKey
-} from '../terminal/index.js';
+  isTextInputKey,
+} from "../terminal/index.js";
 
 /**
  * @typedef {'auto' | 'kitty' | 'iterm2' | 'block' | 'sixel'} RendererOption
@@ -232,18 +232,18 @@ async function runControlCli(argv) {
     command,
     sessionName: options.sessionName,
     socketPath: options.socketPath,
-    timeoutMs: options.timeoutMs
+    timeoutMs: options.timeoutMs,
   });
 
   if (options.json) {
-    process.stdout.write(JSON.stringify(response, null, 2) + '\n');
+    process.stdout.write(JSON.stringify(response, null, 2) + "\n");
     return;
   }
 
-  const output = response.output ?? response.panelText ?? response.message ?? '';
+  const output = response.output ?? response.panelText ?? response.message ?? "";
   if (output) {
     process.stdout.write(String(output));
-    if (!String(output).endsWith('\n')) process.stdout.write('\n');
+    if (!String(output).endsWith("\n")) process.stdout.write("\n");
   }
 }
 
@@ -252,13 +252,13 @@ async function runControlCli(argv) {
  * @returns {Promise<void>}
  */
 export async function runCli(argv) {
-  if (argv[0] === 'install') {
+  if (argv[0] === "install") {
     const exitCode = await runInstallCli(argv.slice(1));
     if (exitCode) process.exitCode = exitCode;
     return;
   }
 
-  if (argv[0] === 'cmd' || argv[0] === 'command' || argv[0] === 'control') {
+  if (argv[0] === "cmd" || argv[0] === "command" || argv[0] === "control") {
     await runControlCli(argv.slice(1));
     return;
   }
@@ -276,18 +276,18 @@ export async function runCli(argv) {
     return;
   }
 
-  if (options.renderer === 'sixel') {
+  if (options.renderer === "sixel") {
     throw new Error('renderer "sixel" is not supported yet. Use kitty, iterm2, or block.');
   }
 
-  const rendererName = options.renderer === 'auto' ? detectRenderer() : options.renderer;
+  const rendererName = options.renderer === "auto" ? detectRenderer() : options.renderer;
   if (!renderers.has(rendererName)) {
     throw new Error(`unknown renderer: ${options.renderer}`);
   }
 
   const renderer = /** @type {Renderer} */ (createRenderer(rendererName));
   /** @type {RendererState} */
-  const rendererState = renderer.name === 'kitty' ? { placementId: 1 } : {};
+  const rendererState = renderer.name === "kitty" ? { placementId: 1 } : {};
   /** @type {BrowserRuntime} */
   const runtime = await createBrowserRuntime(options);
   const terminal = new TerminalSession({
@@ -297,7 +297,7 @@ export async function runCli(argv) {
     display: options.display,
     frames: options.frames,
     input: process.stdin,
-    output: process.stdout
+    output: process.stdout,
   });
 
   let rendered = 0;
@@ -308,8 +308,8 @@ export async function runCli(argv) {
   let inputMode = false;
   /** @type {AddressEdit | undefined} */
   let addressEdit = undefined;
-  let lastMessage = '';
-  let panelText = '';
+  let lastMessage = "";
+  let panelText = "";
   let interrupted = false;
   /** @type {ControlServer | undefined} */
   let controlServer = undefined;
@@ -325,7 +325,7 @@ export async function runCli(argv) {
    * @param {string} [message]
    * @returns {void}
    */
-  const setFooterMessage = (message = '') => {
+  const setFooterMessage = (message = "") => {
     if (messageClearTimer) {
       clearTimeout(messageClearTimer);
       messageClearTimer = undefined;
@@ -338,7 +338,7 @@ export async function runCli(argv) {
     lastMessageExpiresAt = Date.now() + FOOTER_MESSAGE_TTL_MS;
     messageClearTimer = setTimeout(() => {
       if (lastMessage && Date.now() >= lastMessageExpiresAt) {
-        lastMessage = '';
+        lastMessage = "";
         renderRequested = true;
         wakeWait();
       }
@@ -351,7 +351,7 @@ export async function runCli(argv) {
    * @param {{ keepMessage?: boolean }} [options]
    * @returns {CommandResult}
    */
-  const requestRender = (message = '', panel = '', { keepMessage = false } = {}) => {
+  const requestRender = (message = "", panel = "", { keepMessage = false } = {}) => {
     if (!keepMessage) {
       setFooterMessage(message);
     }
@@ -362,7 +362,7 @@ export async function runCli(argv) {
   };
 
   /** @param {string} [message] */
-  const requestQuietRender = (message = '') => requestRender(message, '', { keepMessage: true });
+  const requestQuietRender = (message = "") => requestRender(message, "", { keepMessage: true });
 
   /**
    * @param {{ forceLoading?: boolean }} [options]
@@ -380,14 +380,14 @@ export async function runCli(argv) {
       frameNumber: lastFrame.frameNumber + headerRedrawTick,
       loading,
       pageUrl,
-      width: lastFrame.layout.cols
+      width: lastFrame.layout.cols,
     });
     terminal.renderHeader(header, lastFrame.layout);
     lastFrame = {
       ...lastFrame,
       header,
       loading,
-      pageUrl
+      pageUrl,
     };
     return true;
   };
@@ -395,20 +395,20 @@ export async function runCli(argv) {
   /** @returns {void} */
   const requestHeaderRender = () => {
     if (renderHeaderOnly()) return;
-    requestRender('', '', { keepMessage: true });
+    requestRender("", "", { keepMessage: true });
   };
 
   const { actions: commands, runCommand } = createBrowserCommandRunner({
-    help: () => requestRender('help', browserCommandHelp()),
+    help: () => requestRender("help", browserCommandHelp()),
     quit() {
       quitRequested = true;
       wakeWait();
-      return commandResult('quit');
+      return commandResult("quit");
     },
     requestQuietRender,
     requestRender,
     runtime,
-    terminalWidth: () => terminal.width || 80
+    terminalWidth: () => terminal.width || 80,
   });
 
   /**
@@ -418,7 +418,7 @@ export async function runCli(argv) {
   function enqueueControlCommand(source) {
     const run = async () => ({
       ...(await runCommand(source)),
-      url: runtime.currentUrl()
+      url: runtime.currentUrl(),
     });
     const next = controlQueue.then(run, run);
     controlQueue = next.catch(() => {});
@@ -430,7 +430,7 @@ export async function runCli(argv) {
    * @returns {Promise<void>}
    */
   async function handleKey(key) {
-    if (key === '\u0003') {
+    if (key === "\u0003") {
       quitRequested = true;
       return;
     }
@@ -452,67 +452,71 @@ export async function runCli(argv) {
     }
 
     switch (key) {
-      case 'q':
+      case "q":
         quitRequested = true;
         break;
-      case 'r':
-        requestRender('redraw');
+      case "r":
+        requestRender("redraw");
         break;
-      case 'R':
+      case "R":
         await commands.reload();
         break;
-      case 'o': {
+      case "o": {
         startAddressEdit(runtime.currentUrl());
         break;
       }
-      case 'i':
+      case "i":
         inputMode = true;
-        setFooterMessage('');
-        requestRender('', '', { keepMessage: true });
+        setFooterMessage("");
+        requestRender("", "", { keepMessage: true });
         break;
-      case 'g':
-        await commands.scrollTo('top');
+      case "g":
+        await commands.scrollTo("top");
         break;
-      case 'G':
-        await commands.scrollTo('bottom');
+      case "G":
+        await commands.scrollTo("bottom");
         break;
-      case 'j':
+      case "j":
         await commands.scroll(String(options.keyScrollPixels));
         break;
-      case 'k':
+      case "k":
         await commands.scroll(String(-options.keyScrollPixels));
         break;
-      case 'h':
-        await commands.scrollBy(-options.keyScrollPixels, 0, { message: `scrolled -${options.keyScrollPixels},0` });
+      case "h":
+        await commands.scrollBy(-options.keyScrollPixels, 0, {
+          message: `scrolled -${options.keyScrollPixels},0`,
+        });
         break;
-      case 'l':
-        await commands.scrollBy(options.keyScrollPixels, 0, { message: `scrolled ${options.keyScrollPixels},0` });
+      case "l":
+        await commands.scrollBy(options.keyScrollPixels, 0, {
+          message: `scrolled ${options.keyScrollPixels},0`,
+        });
         break;
-      case '\u0006':
+      case "\u0006":
         await commands.scroll(String(halfScreenPixels()));
         break;
-      case '\u0002':
+      case "\u0002":
         await commands.scroll(String(-halfScreenPixels()));
         break;
-      case '<':
+      case "<":
         await commands.back();
         break;
-      case '>':
+      case ">":
         await commands.forward();
         break;
-      case '+':
-      case '=':
+      case "+":
+      case "=":
         await commands.zoomBy(0.1);
         break;
-      case '-':
+      case "-":
         await commands.zoomBy(-0.1);
         break;
-      case '0':
-      case '\u0000':
+      case "0":
+      case "\u0000":
         await commands.resetZoom();
         break;
-      case '?':
-        requestRender('help', commandHelp());
+      case "?":
+        requestRender("help", commandHelp());
         break;
       default:
         break;
@@ -527,17 +531,17 @@ export async function runCli(argv) {
     const passThroughKey = browserKeyForTerminalInput(key);
     if (passThroughKey) {
       await commands.press(passThroughKey);
-      if (passThroughKey === 'Escape') {
+      if (passThroughKey === "Escape") {
         inputMode = false;
-        setFooterMessage('');
-        requestRender('', '', { keepMessage: true });
+        setFooterMessage("");
+        requestRender("", "", { keepMessage: true });
       }
       return;
     }
 
     if (isTextInputKey(key)) {
       await runtime.typeText(key);
-      requestRender('', '', { keepMessage: true });
+      requestRender("", "", { keepMessage: true });
     }
   }
 
@@ -548,46 +552,50 @@ export async function runCli(argv) {
   async function handleAddressEditKey(key) {
     const browserKey = browserKeyForTerminalInput(key);
     switch (browserKey) {
-      case 'Enter': {
+      case "Enter": {
         const address = addressEdit.text.trim();
         addressEdit = undefined;
         if (address) {
           await commands.open(address);
         } else {
-          requestRender('', '', { keepMessage: true });
+          requestRender("", "", { keepMessage: true });
         }
         return;
       }
-      case 'Escape':
+      case "Escape":
         addressEdit = undefined;
-        requestRender('', '', { keepMessage: true });
+        requestRender("", "", { keepMessage: true });
         return;
-      case 'Backspace':
+      case "Backspace":
         if (addressEdit.cursor > 0) {
-          addressEdit.text = addressEdit.text.slice(0, addressEdit.cursor - 1) + addressEdit.text.slice(addressEdit.cursor);
+          addressEdit.text =
+            addressEdit.text.slice(0, addressEdit.cursor - 1) +
+            addressEdit.text.slice(addressEdit.cursor);
           addressEdit.cursor -= 1;
         }
         requestHeaderRender();
         return;
-      case 'Delete':
+      case "Delete":
         if (addressEdit.cursor < addressEdit.text.length) {
-          addressEdit.text = addressEdit.text.slice(0, addressEdit.cursor) + addressEdit.text.slice(addressEdit.cursor + 1);
+          addressEdit.text =
+            addressEdit.text.slice(0, addressEdit.cursor) +
+            addressEdit.text.slice(addressEdit.cursor + 1);
         }
         requestHeaderRender();
         return;
-      case 'ArrowLeft':
+      case "ArrowLeft":
         addressEdit.cursor = Math.max(0, addressEdit.cursor - 1);
         requestHeaderRender();
         return;
-      case 'ArrowRight':
+      case "ArrowRight":
         addressEdit.cursor = Math.min(addressEdit.text.length, addressEdit.cursor + 1);
         requestHeaderRender();
         return;
-      case 'Home':
+      case "Home":
         addressEdit.cursor = 0;
         requestHeaderRender();
         return;
-      case 'End':
+      case "End":
         addressEdit.cursor = addressEdit.text.length;
         requestHeaderRender();
         return;
@@ -595,25 +603,28 @@ export async function runCli(argv) {
         break;
     }
 
-    if (key === '\u0001') {
+    if (key === "\u0001") {
       addressEdit.cursor = 0;
       requestHeaderRender();
       return;
     }
-    if (key === '\u0005') {
+    if (key === "\u0005") {
       addressEdit.cursor = addressEdit.text.length;
       requestHeaderRender();
       return;
     }
-    if (key === '\u0015') {
-      addressEdit.text = '';
+    if (key === "\u0015") {
+      addressEdit.text = "";
       addressEdit.cursor = 0;
       requestHeaderRender();
       return;
     }
 
     if (isTextInputKey(key)) {
-      addressEdit.text = addressEdit.text.slice(0, addressEdit.cursor) + key + addressEdit.text.slice(addressEdit.cursor);
+      addressEdit.text =
+        addressEdit.text.slice(0, addressEdit.cursor) +
+        key +
+        addressEdit.text.slice(addressEdit.cursor);
       addressEdit.cursor += key.length;
       requestHeaderRender();
     }
@@ -621,7 +632,10 @@ export async function runCli(argv) {
 
   /** @returns {number} */
   function halfScreenPixels() {
-    return Math.max(1, Math.round((lastFrame?.layout.viewportHeight || options.keyScrollPixels * 2) / 2));
+    return Math.max(
+      1,
+      Math.round((lastFrame?.layout.viewportHeight || options.keyScrollPixels * 2) / 2),
+    );
   }
 
   /**
@@ -629,7 +643,7 @@ export async function runCli(argv) {
    * @returns {Promise<void>}
    */
   async function handleInput(input) {
-    if (input && typeof input === 'object' && input.type === 'mouse') {
+    if (input && typeof input === "object" && input.type === "mouse") {
       await handleMouse(input);
       return;
     }
@@ -641,16 +655,16 @@ export async function runCli(argv) {
    * @returns {Promise<void>}
    */
   async function handleMouse(mouse) {
-    if (mouse.action === 'wheel') {
-      if (mouse.button === 'wheelUp') {
+    if (mouse.action === "wheel") {
+      if (mouse.button === "wheelUp") {
         await commands.scroll(String(-options.wheelScrollPixels));
-      } else if (mouse.button === 'wheelDown') {
+      } else if (mouse.button === "wheelDown") {
         await commands.scroll(String(options.wheelScrollPixels));
       }
       return;
     }
 
-    if (mouse.action !== 'press' || mouse.button !== 'left' || !lastFrame) {
+    if (mouse.action !== "press" || mouse.button !== "left" || !lastFrame) {
       return;
     }
 
@@ -664,7 +678,7 @@ export async function runCli(argv) {
     if (!point) return;
 
     await runtime.click(point.x, point.y);
-    requestRender('', '', { keepMessage: true });
+    requestRender("", "", { keepMessage: true });
   }
 
   /**
@@ -673,13 +687,13 @@ export async function runCli(argv) {
    */
   async function handleHeaderAction(action) {
     switch (action) {
-      case 'back':
+      case "back":
         await commands.back();
         break;
-      case 'forward':
+      case "forward":
         await commands.forward();
         break;
-      case 'address':
+      case "address":
         startAddressEdit(runtime.currentUrl());
         break;
       default:
@@ -691,11 +705,11 @@ export async function runCli(argv) {
    * @param {string} [initialText]
    * @returns {void}
    */
-  function startAddressEdit(initialText = '') {
-    const text = initialText || '';
+  function startAddressEdit(initialText = "") {
+    const text = initialText || "";
     addressEdit = { cursor: text.length, text };
-    setFooterMessage('');
-    requestRender('', '', { keepMessage: true });
+    setFooterMessage("");
+    requestRender("", "", { keepMessage: true });
   }
 
   const onSigint = () => {
@@ -703,7 +717,7 @@ export async function runCli(argv) {
     quitRequested = true;
     wakeWait();
   };
-  process.once('SIGINT', onSigint);
+  process.once("SIGINT", onSigint);
 
   try {
     await runtime.start();
@@ -711,7 +725,7 @@ export async function runCli(argv) {
     controlServer = await createControlServer({
       onCommand: enqueueControlCommand,
       sessionName: options.sessionName,
-      socketPath: options.controlSocket
+      socketPath: options.controlSocket,
     });
     terminal.start();
     await terminal.detectCellSize({ cell: options.cell });
@@ -721,7 +735,18 @@ export async function runCli(argv) {
       let frame;
       let skipRender = false;
       try {
-        frame = await captureFrame({ addressEdit, inputMode, options, panelText, renderer, rendererState, runtime, terminal, frameNumber: rendered + 1, lastMessage });
+        frame = await captureFrame({
+          addressEdit,
+          inputMode,
+          options,
+          panelText,
+          renderer,
+          rendererState,
+          runtime,
+          terminal,
+          frameNumber: rendered + 1,
+          lastMessage,
+        });
       } catch (error) {
         if (lastFrame && isTransientCaptureError(error)) {
           frame = staleLoadingFrame({
@@ -730,13 +755,26 @@ export async function runCli(argv) {
             inputMode,
             lastFrame,
             lastMessage,
-            runtime
+            runtime,
           });
         } else {
-          const message = fitText(`error: ${errorMessage(error)}`, terminal.width || options.cols || 80);
+          const message = fitText(
+            `error: ${errorMessage(error)}`,
+            terminal.width || options.cols || 80,
+          );
           setFooterMessage(message);
-          panelText = '';
-          frame = captureErrorFrame({ addressEdit, error, inputMode, options, renderer, runtime, terminal, frameNumber: rendered + 1, lastMessage });
+          panelText = "";
+          frame = captureErrorFrame({
+            addressEdit,
+            error,
+            inputMode,
+            options,
+            renderer,
+            runtime,
+            terminal,
+            frameNumber: rendered + 1,
+            lastMessage,
+          });
         }
       }
 
@@ -751,7 +789,7 @@ export async function runCli(argv) {
           terminal.render(frame.output, frame.header, frame.footer, frame.layout);
         } else {
           process.stdout.write(frame.output);
-          if (!frame.output.endsWith('\n')) process.stdout.write('\n');
+          if (!frame.output.endsWith("\n")) process.stdout.write("\n");
         }
       }
 
@@ -760,16 +798,22 @@ export async function runCli(argv) {
       }
 
       if (!terminal.inputActive) {
-        await interruptibleDelay(options.intervalMs, (wake) => {
-          wakeWait = wake;
-        }, {
-          onTick: () => renderHeaderOnly({ forceLoading: lastFrame?.loading }),
-          tickMs: HEADER_REDRAW_INTERVAL_MS
-        });
+        await interruptibleDelay(
+          options.intervalMs,
+          (wake) => {
+            wakeWait = wake;
+          },
+          {
+            onTick: () => renderHeaderOnly({ forceLoading: lastFrame?.loading }),
+            tickMs: HEADER_REDRAW_INTERVAL_MS,
+          },
+        );
       } else {
         const deadline = Date.now() + options.intervalMs;
         while (Date.now() < deadline) {
-          const key = await terminal.readKey(Math.min(HEADER_REDRAW_INTERVAL_MS, deadline - Date.now()));
+          const key = await terminal.readKey(
+            Math.min(HEADER_REDRAW_INTERVAL_MS, deadline - Date.now()),
+          );
           if (key) {
             try {
               await handleInput(key);
@@ -786,17 +830,19 @@ export async function runCli(argv) {
       if (quitRequested) break;
     }
   } finally {
-    process.off('SIGINT', onSigint);
+    process.off("SIGINT", onSigint);
     if (messageClearTimer) {
       clearTimeout(messageClearTimer);
       messageClearTimer = undefined;
     }
     wakeWait = () => {};
-    if (terminal.terminalStarted && typeof renderer.cleanup === 'function') {
-      terminal.output.write(renderer.cleanup({
-        ...rendererState,
-        passthrough: renderer.name === 'kitty' ? detectKittyPassthrough(terminal) : 'none'
-      }));
+    if (terminal.terminalStarted && typeof renderer.cleanup === "function") {
+      terminal.output.write(
+        renderer.cleanup({
+          ...rendererState,
+          passthrough: renderer.name === "kitty" ? detectKittyPassthrough(terminal) : "none",
+        }),
+      );
     }
     terminal.stop();
     await controlServer?.close();
@@ -810,23 +856,23 @@ export async function runCli(argv) {
 /** @returns {string} */
 function commandHelp() {
   return [
-    'Keys:',
-    '  header < / >             go back/forward',
-    '  header address           edit the current address',
-    '  i                         input mode (Esc sends Escape and returns)',
-    '  j/k/h/l                   scroll down/up/left/right',
-    '  g/G                       scroll to top/bottom',
-    '  Ctrl-f / Ctrl-b           scroll down/up by half a screen',
-    '  < / >                     go back/forward',
-    '  + / - / 0                 zoom in/out/reset',
-    '  Enter/Space/Esc/Backspace/Delete pass through to the page',
-    '  o                         edit address',
-    '  r/R                       redraw/reload',
-    '  q                         quit',
-    '',
-    'External control:',
-    '  term-browser cmd <command> [args...]'
-  ].join('\n');
+    "Keys:",
+    "  header < / >             go back/forward",
+    "  header address           edit the current address",
+    "  i                         input mode (Esc sends Escape and returns)",
+    "  j/k/h/l                   scroll down/up/left/right",
+    "  g/G                       scroll to top/bottom",
+    "  Ctrl-f / Ctrl-b           scroll down/up by half a screen",
+    "  < / >                     go back/forward",
+    "  + / - / 0                 zoom in/out/reset",
+    "  Enter/Space/Esc/Backspace/Delete pass through to the page",
+    "  o                         edit address",
+    "  r/R                       redraw/reload",
+    "  q                         quit",
+    "",
+    "External control:",
+    "  term-browser cmd <command> [args...]",
+  ].join("\n");
 }
 
 /**
@@ -835,7 +881,11 @@ function commandHelp() {
  * @param {{ onTick?: () => void, tickMs?: number }} [options]
  * @returns {Promise<void>}
  */
-function interruptibleDelay(ms, setWake, { onTick = undefined, tickMs = HEADER_REDRAW_INTERVAL_MS } = {}) {
+function interruptibleDelay(
+  ms,
+  setWake,
+  { onTick = undefined, tickMs = HEADER_REDRAW_INTERVAL_MS } = {},
+) {
   return new Promise((resolve) => {
     let interval;
     const finish = () => {

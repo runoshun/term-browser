@@ -7,9 +7,9 @@ import {
   parseTargetButtonCommand,
   parseZoomCommand,
   requiredSingleArg,
-  splitCommand
-} from './command-parser.js';
-import { formatValue } from '../utils.js';
+  splitCommand,
+} from "./command-parser.js";
+import { formatValue } from "../utils.js";
 
 /**
  * @typedef {object} BrowserRuntime
@@ -86,31 +86,38 @@ import { formatValue } from '../utils.js';
  * @param {BrowserCommandRunnerOptions} options
  * @returns {BrowserCommandRunner}
  */
-export function createBrowserCommandRunner({ help, quit, requestQuietRender, requestRender, runtime, terminalWidth }) {
+export function createBrowserCommandRunner({
+  help,
+  quit,
+  requestQuietRender,
+  requestRender,
+  runtime,
+  terminalWidth,
+}) {
   /** @type {BrowserCommandActions} */
   const actions = {
     async open(address) {
       if (!address.trim()) {
-        return requestRender('usage: open <url-or-html-file>');
+        return requestRender("usage: open <url-or-html-file>");
       }
       await runtime.navigate(address);
-      return requestQuietRender('opened');
+      return requestQuietRender("opened");
     },
-    async scroll(value = '600') {
+    async scroll(value = "600") {
       if (!/^-?\d+$/.test(value.trim())) {
-        return requestRender('usage: scroll <pixels>');
+        return requestRender("usage: scroll <pixels>");
       }
       await runtime.scroll(Number.parseInt(value, 10));
       const message = `scrolled ${value.trim()}`;
       return requestQuietRender(message);
     },
-    async scrollBy(deltaX, deltaY, { message = 'scrolled' } = {}) {
+    async scrollBy(deltaX, deltaY, { message = "scrolled" } = {}) {
       await runtime.scrollBy(deltaX, deltaY);
       return requestQuietRender(message);
     },
     async scrollTo(position) {
       await runtime.scrollTo(position);
-      const message = position === 'top' ? 'top' : 'bottom';
+      const message = position === "top" ? "top" : "bottom";
       return requestQuietRender(message);
     },
     async mousewheel(args) {
@@ -120,15 +127,15 @@ export function createBrowserCommandRunner({ help, quit, requestQuietRender, req
     },
     async reload() {
       await runtime.reload();
-      return requestQuietRender('reloaded');
+      return requestQuietRender("reloaded");
     },
     async back() {
       await runtime.back();
-      return requestQuietRender('back');
+      return requestQuietRender("back");
     },
     async forward() {
       await runtime.forward();
-      return requestQuietRender('forward');
+      return requestQuietRender("forward");
     },
     async zoom(value) {
       const zoom = parseZoomCommand(value);
@@ -146,20 +153,20 @@ export function createBrowserCommandRunner({ help, quit, requestQuietRender, req
     async snapshot(args) {
       const snapshotOptions = parseSnapshotCommand(args);
       const text = await runtime.snapshot(snapshotOptions);
-      return requestRender('snapshot', text);
+      return requestRender("snapshot", text);
     },
     async click(args) {
-      const { button, target } = parseTargetButtonCommand(args, 'click');
+      const { button, target } = parseTargetButtonCommand(args, "click");
       await runtime.clickTarget(target, button);
       return requestQuietRender(`clicked ${target}`);
     },
     async dblclick(args) {
-      const { button, target } = parseTargetButtonCommand(args, 'dblclick');
+      const { button, target } = parseTargetButtonCommand(args, "dblclick");
       await runtime.dblclickTarget(target, button);
       return requestQuietRender(`dblclicked ${target}`);
     },
     async hover(args) {
-      const target = requiredSingleArg(args, 'hover <target>');
+      const target = requiredSingleArg(args, "hover <target>");
       await runtime.hoverTarget(target);
       return requestQuietRender(`hovered ${target}`);
     },
@@ -169,129 +176,129 @@ export function createBrowserCommandRunner({ help, quit, requestQuietRender, req
       return requestQuietRender(`filled ${target}`);
     },
     async type(args) {
-      const text = parseCommandArgs(args).join(' ');
+      const text = parseCommandArgs(args).join(" ");
       if (!text) {
-        return requestRender('usage: type <text>');
+        return requestRender("usage: type <text>");
       }
       await runtime.typeText(text);
-      return requestQuietRender('typed');
+      return requestQuietRender("typed");
     },
     async press(args) {
-      const key = requiredSingleArg(args, 'press <key>');
+      const key = requiredSingleArg(args, "press <key>");
       await runtime.press(key);
       return requestQuietRender(`pressed ${key}`);
     },
     async check(args) {
-      const target = requiredSingleArg(args, 'check <target>');
+      const target = requiredSingleArg(args, "check <target>");
       await runtime.checkTarget(target);
       return requestQuietRender(`checked ${target}`);
     },
     async uncheck(args) {
-      const target = requiredSingleArg(args, 'uncheck <target>');
+      const target = requiredSingleArg(args, "uncheck <target>");
       await runtime.uncheckTarget(target);
       return requestQuietRender(`unchecked ${target}`);
     },
     async select(args) {
       const tokens = parseCommandArgs(args);
       if (tokens.length < 2) {
-        return requestRender('usage: select <target> <value>');
+        return requestRender("usage: select <target> <value>");
       }
-      await runtime.selectTarget(tokens[0], tokens.slice(1).join(' '));
+      await runtime.selectTarget(tokens[0], tokens.slice(1).join(" "));
       return requestQuietRender(`selected ${tokens[0]}`);
     },
     async eval(args) {
       const tokens = parseCommandArgs(args);
       if (tokens.length === 0) {
-        return requestRender('usage: eval <expression-or-function> [target]');
+        return requestRender("usage: eval <expression-or-function> [target]");
       }
-      const result = await runtime.evaluateTarget(tokens[0], tokens[1] || '');
-      return showCommandResult('eval', result, { requestRender, terminalWidth });
+      const result = await runtime.evaluateTarget(tokens[0], tokens[1] || "");
+      return showCommandResult("eval", result, { requestRender, terminalWidth });
     },
     async runCode(source) {
       if (!source.trim()) {
-        return requestRender('usage: run-code <page-function>');
+        return requestRender("usage: run-code <page-function>");
       }
       const result = await runtime.runCode(source);
-      return showCommandResult('run-code', result, { requestRender, terminalWidth });
+      return showCommandResult("run-code", result, { requestRender, terminalWidth });
     },
     async js(expression) {
       if (!expression.trim()) {
-        return requestRender('usage: js <expression>');
+        return requestRender("usage: js <expression>");
       }
       const result = await runtime.evaluate(expression);
-      return showCommandResult('js', result, { requestRender, terminalWidth });
+      return showCommandResult("js", result, { requestRender, terminalWidth });
     },
-    quit
+    quit,
   };
 
   return {
     actions,
     async runCommand(source) {
       const command = source.trim();
-      if (!command) return commandResult('');
+      if (!command) return commandResult("");
 
-      const [name, rest = ''] = splitCommand(command);
+      const [name, rest = ""] = splitCommand(command);
       switch (name) {
-        case 'q':
-        case 'quit':
-        case 'exit':
+        case "q":
+        case "quit":
+        case "exit":
           return actions.quit();
-        case 'o':
-        case 'open':
-        case 'goto':
+        case "o":
+        case "open":
+        case "goto":
           return await actions.open(rest);
-        case 'scroll':
-          return await actions.scroll(rest || '600');
-        case 'mousewheel':
+        case "scroll":
+          return await actions.scroll(rest || "600");
+        case "mousewheel":
           return await actions.mousewheel(rest);
-        case 'snapshot':
+        case "snapshot":
           return await actions.snapshot(rest);
-        case 'click':
+        case "click":
           return await actions.click(rest);
-        case 'dblclick':
+        case "dblclick":
           return await actions.dblclick(rest);
-        case 'hover':
+        case "hover":
           return await actions.hover(rest);
-        case 'fill':
+        case "fill":
           return await actions.fill(rest);
-        case 'type':
+        case "type":
           return await actions.type(rest);
-        case 'press':
+        case "press":
           return await actions.press(rest);
-        case 'check':
+        case "check":
           return await actions.check(rest);
-        case 'uncheck':
+        case "uncheck":
           return await actions.uncheck(rest);
-        case 'select':
+        case "select":
           return await actions.select(rest);
-        case 'eval':
+        case "eval":
           return await actions.eval(rest);
-        case 'run-code':
-        case 'run':
+        case "run-code":
+        case "run":
           return await actions.runCode(rest);
-        case 'r':
-        case 'redraw':
-        case 'refresh':
-          return requestRender('redraw');
-        case 'reload':
+        case "r":
+        case "redraw":
+        case "refresh":
+          return requestRender("redraw");
+        case "reload":
           return await actions.reload();
-        case 'back':
+        case "back":
           return await actions.back();
-        case 'forward':
+        case "forward":
           return await actions.forward();
-        case 'zoom':
-          return await actions.zoom(rest || '1');
-        case 'reset-zoom':
+        case "zoom":
+          return await actions.zoom(rest || "1");
+        case "reset-zoom":
           return await actions.resetZoom();
-        case 'js':
+        case "js":
           return await actions.js(rest);
-        case 'help':
-        case '?':
+        case "help":
+        case "?":
           return help();
         default:
           return await actions.open(command);
       }
-    }
+    },
   };
 }
 
@@ -300,33 +307,33 @@ export function createBrowserCommandRunner({ help, quit, requestQuietRender, req
  * @param {string} [panelText]
  * @returns {CommandResult}
  */
-export function commandResult(message = '', panelText = '') {
+export function commandResult(message = "", panelText = "") {
   return {
     message,
     output: panelText || message,
-    panelText
+    panelText,
   };
 }
 
 /** @returns {string} */
 export function browserCommandHelp() {
   return [
-    'Commands:',
-    '  open/goto <url-or-file>',
-    '  snapshot [target] [--depth N] [--boxes]',
-    '  click <target|x,y|x y> [button]',
-    '  dblclick <target|x,y|x y> [button]',
-    '  hover <target|x,y|x y>',
-    '  fill <target> <text> [--submit]',
-    '  type <text>',
-    '  press <key>',
-    '  check/uncheck <target>',
-    '  select <target> <value>',
-    '  eval <expression-or-function> [target]',
-    '  run-code <async page => ...>',
-    '  scroll <pixels> / mousewheel <dx> <dy>',
-    '  reload / back / forward / zoom / reset-zoom / quit'
-  ].join('\n');
+    "Commands:",
+    "  open/goto <url-or-file>",
+    "  snapshot [target] [--depth N] [--boxes]",
+    "  click <target|x,y|x y> [button]",
+    "  dblclick <target|x,y|x y> [button]",
+    "  hover <target|x,y|x y>",
+    "  fill <target> <text> [--submit]",
+    "  type <text>",
+    "  press <key>",
+    "  check/uncheck <target>",
+    "  select <target> <value>",
+    "  eval <expression-or-function> [target]",
+    "  run-code <async page => ...>",
+    "  scroll <pixels> / mousewheel <dx> <dy>",
+    "  reload / back / forward / zoom / reset-zoom / quit",
+  ].join("\n");
 }
 
 /**
@@ -337,7 +344,7 @@ export function browserCommandHelp() {
  */
 function showCommandResult(label, result, { requestRender, terminalWidth }) {
   const text = `${label}: ${formatValue(result)}`;
-  if (text.includes('\n') || text.length > terminalWidth()) {
+  if (text.includes("\n") || text.length > terminalWidth()) {
     return requestRender(label, text);
   }
   return requestRender(text);

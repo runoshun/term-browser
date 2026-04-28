@@ -1,5 +1,5 @@
-import { spawnSync } from 'node:child_process';
-import { randomInt } from 'node:crypto';
+import { spawnSync } from "node:child_process";
+import { randomInt } from "node:crypto";
 
 /**
  * @typedef {'kitty' | 'iterm2' | 'block'} RendererName
@@ -23,12 +23,7 @@ import { randomInt } from 'node:crypto';
  * @returns {RendererName}
  */
 export function detectRenderer({ env = process.env, tmuxSignals = undefined } = {}) {
-  const signals = [
-    env.KITTY_WINDOW_ID,
-    env.GHOSTTY_RESOURCES_DIR,
-    env.TERM_PROGRAM,
-    env.TERM
-  ];
+  const signals = [env.KITTY_WINDOW_ID, env.GHOSTTY_RESOURCES_DIR, env.TERM_PROGRAM, env.TERM];
   if (env.TMUX) {
     signals.push(...(tmuxSignals || detectTmuxRendererSignals()));
   }
@@ -40,10 +35,10 @@ export function detectRenderer({ env = process.env, tmuxSignals = undefined } = 
  * @returns {RendererName}
  */
 export function detectRendererFromSignals(signals) {
-  const text = signals.filter(Boolean).join('\n');
-  if (/kitty|ghostty/i.test(text)) return 'kitty';
-  if (/iTerm/i.test(text)) return 'iterm2';
-  return 'block';
+  const text = signals.filter(Boolean).join("\n");
+  if (/kitty|ghostty/i.test(text)) return "kitty";
+  if (/iTerm/i.test(text)) return "iterm2";
+  return "block";
 }
 
 /**
@@ -51,7 +46,7 @@ export function detectRendererFromSignals(signals) {
  * @returns {KittyPassthrough}
  */
 export function detectKittyPassthrough(terminal) {
-  return terminal.isTerminalDisplay && process.env.TMUX ? 'tmux' : 'none';
+  return terminal.isTerminalDisplay && process.env.TMUX ? "tmux" : "none";
 }
 
 /**
@@ -61,10 +56,10 @@ export function detectKittyPassthrough(terminal) {
  * @returns {RendererState}
  */
 export function prepareRendererState(renderer, rendererState, terminal) {
-  if (renderer.name !== 'kitty') return rendererState;
+  if (renderer.name !== "kitty") return rendererState;
 
   const passthrough = detectKittyPassthrough(terminal);
-  if (passthrough === 'tmux') {
+  if (passthrough === "tmux") {
     const cleanupImageId = rendererState.imageId;
     rendererState.imageId = createKittyImageId();
     return { ...rendererState, cleanupImageId, passthrough };
@@ -79,11 +74,11 @@ export function prepareRendererState(renderer, rendererState, terminal) {
 /** @returns {string[]} */
 function detectTmuxRendererSignals() {
   return [
-    tmuxFormat('#{client_termname}'),
-    tmuxFormat('#{client_termfeatures}'),
-    tmuxEnvironment('KITTY_WINDOW_ID'),
-    tmuxEnvironment('GHOSTTY_RESOURCES_DIR'),
-    tmuxEnvironment('TERM_PROGRAM')
+    tmuxFormat("#{client_termname}"),
+    tmuxFormat("#{client_termfeatures}"),
+    tmuxEnvironment("KITTY_WINDOW_ID"),
+    tmuxEnvironment("GHOSTTY_RESOURCES_DIR"),
+    tmuxEnvironment("TERM_PROGRAM"),
   ];
 }
 
@@ -92,11 +87,11 @@ function detectTmuxRendererSignals() {
  * @returns {string}
  */
 function tmuxFormat(format) {
-  const result = spawnSync('tmux', ['display-message', '-p', format], {
-    encoding: 'utf8',
-    timeout: 500
+  const result = spawnSync("tmux", ["display-message", "-p", format], {
+    encoding: "utf8",
+    timeout: 500,
   });
-  return result.status === 0 ? result.stdout.trim() : '';
+  return result.status === 0 ? result.stdout.trim() : "";
 }
 
 /**
@@ -104,13 +99,13 @@ function tmuxFormat(format) {
  * @returns {string}
  */
 function tmuxEnvironment(name) {
-  const result = spawnSync('tmux', ['show-environment', '-g', name], {
-    encoding: 'utf8',
-    timeout: 500
+  const result = spawnSync("tmux", ["show-environment", "-g", name], {
+    encoding: "utf8",
+    timeout: 500,
   });
-  if (result.status !== 0) return '';
+  if (result.status !== 0) return "";
   const line = result.stdout.trim();
-  return line.startsWith(`${name}=`) ? line.slice(name.length + 1) : '';
+  return line.startsWith(`${name}=`) ? line.slice(name.length + 1) : "";
 }
 
 /** @returns {number} */

@@ -1,4 +1,4 @@
-import { isPositiveInteger } from '../utils.js';
+import { isPositiveInteger } from "../utils.js";
 
 /**
  * @typedef {object} Iterm2RenderOptions
@@ -14,10 +14,10 @@ import { isPositiveInteger } from '../utils.js';
  * @returns {Promise<string>} iTerm2 escape sequence ending with a line feed.
  */
 export async function renderIterm2(pngBuffer, { cols, rows } = {}) {
-  const base64 = pngBuffer.toString('base64');
+  const base64 = pngBuffer.toString("base64");
   const dimensions = [
-    isPositiveInteger(cols) ? `width=${cols}` : '',
-    isPositiveInteger(rows) ? `height=${rows}` : ''
+    isPositiveInteger(cols) ? `width=${cols}` : "",
+    isPositiveInteger(rows) ? `height=${rows}` : "",
   ].filter(Boolean);
-  return `\x1b]1337;File=inline=1;${dimensions.join(';')}${dimensions.length ? ';' : ''}preserveAspectRatio=1;size=${pngBuffer.length}:${base64}\x07\n`;
+  return `\x1b]1337;File=inline=1;${dimensions.join(";")}${dimensions.length ? ";" : ""}preserveAspectRatio=1;size=${pngBuffer.length}:${base64}\x07\n`;
 }

@@ -4,5 +4,5 @@ export {
   controlUsage,
   createControlServer,
   parseControlArgs,
-  sendControlCommand
-} from './socket.js';
+  sendControlCommand,
+} from "./socket.js";

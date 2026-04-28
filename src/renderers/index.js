@@ -1,6 +1,6 @@
-import { renderBlock } from './block.js';
-import { renderIterm2 } from './iterm2.js';
-import { renderKitty, renderKittyCleanup } from './kitty.js';
+import { renderBlock } from "./block.js";
+import { renderIterm2 } from "./iterm2.js";
+import { renderKitty, renderKittyCleanup } from "./kitty.js";
 
 /**
  * @typedef {'none' | 'tmux'} RendererPassthrough
@@ -38,9 +38,9 @@ import { renderKitty, renderKittyCleanup } from './kitty.js';
 
 /** @type {Map<string, Renderer>} */
 export const renderers = new Map([
-  ['block', { name: 'block', render: renderBlock }],
-  ['iterm2', { name: 'iterm2', render: renderIterm2 }],
-  ['kitty', { name: 'kitty', cleanup: renderKittyCleanup, render: renderKitty }]
+  ["block", { name: "block", render: renderBlock }],
+  ["iterm2", { name: "iterm2", render: renderIterm2 }],
+  ["kitty", { name: "kitty", cleanup: renderKittyCleanup, render: renderKitty }],
 ]);
 
 /**

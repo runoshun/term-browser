@@ -1,8 +1,8 @@
-import { mkdirSync, unlinkSync } from 'node:fs';
-import net from 'node:net';
-import os from 'node:os';
-import path from 'node:path';
-import { errorMessage } from '../utils.js';
+import { mkdirSync, unlinkSync } from "node:fs";
+import net from "node:net";
+import os from "node:os";
+import path from "node:path";
+import { errorMessage } from "../utils.js";
 
 const MAX_CONTROL_REQUEST_BYTES = 1024 * 1024;
 
@@ -70,13 +70,13 @@ const MAX_CONTROL_REQUEST_BYTES = 1024 * 1024;
  * @param {string} [explicitPath]
  * @returns {string}
  */
-export function controlSocketPath(sessionName, explicitPath = '') {
+export function controlSocketPath(sessionName, explicitPath = "") {
   if (explicitPath) return explicitPath;
 
-  const uid = typeof process.getuid === 'function' ? process.getuid() : 'user';
+  const uid = typeof process.getuid === "function" ? process.getuid() : "user";
   const root = process.env.XDG_RUNTIME_DIR || path.join(os.tmpdir(), `term-browser-${uid}`);
   const session = sanitizeSessionName(sessionName);
-  return path.join(root, 'term-browser', `${session}.sock`);
+  return path.join(root, "term-browser", `${session}.sock`);
 }
 
 /**
@@ -89,21 +89,21 @@ export async function createControlServer({ onCommand, sessionName, socketPath }
   await removeStaleSocket(resolvedSocketPath);
 
   const server = net.createServer((socket) => {
-    let input = '';
+    let input = "";
     let handled = false;
-    socket.setEncoding('utf8');
-    socket.on('data', (chunk) => {
+    socket.setEncoding("utf8");
+    socket.on("data", (chunk) => {
       input += chunk;
-      if (Buffer.byteLength(input, 'utf8') > MAX_CONTROL_REQUEST_BYTES) {
-        socket.end(JSON.stringify({ ok: false, error: 'control request is too large' }) + '\n');
+      if (Buffer.byteLength(input, "utf8") > MAX_CONTROL_REQUEST_BYTES) {
+        socket.end(JSON.stringify({ ok: false, error: "control request is too large" }) + "\n");
         handled = true;
         return;
       }
-      if (input.includes('\n')) {
+      if (input.includes("\n")) {
         respond();
       }
     });
-    socket.on('end', () => {
+    socket.on("end", () => {
       if (input.trim()) respond();
     });
 
@@ -114,19 +114,19 @@ export async function createControlServer({ onCommand, sessionName, socketPath }
       if (handled) return;
       handled = true;
       try {
-        const request = JSON.parse(input || '{}');
-        const response = await onCommand(String(request.command || ''));
-        socket.end(JSON.stringify({ ok: true, ...response }) + '\n');
+        const request = JSON.parse(input || "{}");
+        const response = await onCommand(String(request.command || ""));
+        socket.end(JSON.stringify({ ok: true, ...response }) + "\n");
       } catch (error) {
-        socket.end(JSON.stringify({ ok: false, error: errorMessage(error) }) + '\n');
+        socket.end(JSON.stringify({ ok: false, error: errorMessage(error) }) + "\n");
       }
     }
   });
 
   await new Promise((resolve, reject) => {
-    server.once('error', reject);
+    server.once("error", reject);
     server.listen(resolvedSocketPath, () => {
-      server.off('error', reject);
+      server.off("error", reject);
       resolve();
     });
   });
@@ -135,16 +135,16 @@ export async function createControlServer({ onCommand, sessionName, socketPath }
     path: resolvedSocketPath,
     async close() {
       await new Promise((resolve, reject) => {
-        server.close((error) => error ? reject(error) : resolve());
+        server.close((error) => (error ? reject(error) : resolve()));
       }).catch((error) => {
-        if (error?.code !== 'ERR_SERVER_NOT_RUNNING') throw error;
+        if (error?.code !== "ERR_SERVER_NOT_RUNNING") throw error;
       });
       try {
         unlinkSync(resolvedSocketPath);
       } catch (error) {
-        if (error?.code !== 'ENOENT') throw error;
+        if (error?.code !== "ENOENT") throw error;
       }
-    }
+    },
   };
 }
 
@@ -154,11 +154,11 @@ export async function createControlServer({ onCommand, sessionName, socketPath }
  */
 export async function sendControlCommand({ command, sessionName, socketPath, timeoutMs = 5000 }) {
   const resolvedSocketPath = controlSocketPath(sessionName, socketPath);
-  const payload = JSON.stringify({ command }) + '\n';
+  const payload = JSON.stringify({ command }) + "\n";
 
   return await new Promise((resolve, reject) => {
     const socket = net.createConnection(resolvedSocketPath);
-    let output = '';
+    let output = "";
     let finished = false;
     const timer = setTimeout(() => {
       if (finished) return;
@@ -174,22 +174,22 @@ export async function sendControlCommand({ command, sessionName, socketPath, tim
       callback();
     };
 
-    socket.setEncoding('utf8');
-    socket.on('connect', () => {
+    socket.setEncoding("utf8");
+    socket.on("connect", () => {
       socket.write(payload);
     });
-    socket.on('data', (chunk) => {
+    socket.on("data", (chunk) => {
       output += chunk;
     });
-    socket.on('error', (error) => {
+    socket.on("error", (error) => {
       finish(() => reject(error));
     });
-    socket.on('end', () => {
+    socket.on("end", () => {
       finish(() => {
         try {
-          const response = JSON.parse(output.trim() || '{}');
+          const response = JSON.parse(output.trim() || "{}");
           if (!response.ok) {
-            reject(new Error(response.error || 'term-browser control command failed'));
+            reject(new Error(response.error || "term-browser control command failed"));
           } else {
             resolve(response);
           }
@@ -211,60 +211,60 @@ export function parseControlArgs(argv) {
     commandArgs: [],
     help: false,
     json: false,
-    sessionName: process.env.TERM_BROWSER_SESSION || 'term-browser',
-    socketPath: '',
-    timeoutMs: 5000
+    sessionName: process.env.TERM_BROWSER_SESSION || "term-browser",
+    socketPath: "",
+    timeoutMs: 5000,
   };
 
-  for (let index = 0; index < argv.length;) {
+  for (let index = 0; index < argv.length; ) {
     const arg = argv[index];
 
-    if (arg === '--') {
+    if (arg === "--") {
       options.commandArgs = argv.slice(index + 1);
       break;
     }
-    if (arg === '-h' || arg === '--help') {
+    if (arg === "-h" || arg === "--help") {
       options.help = true;
       index += 1;
       continue;
     }
-    if (arg === '--json') {
+    if (arg === "--json") {
       options.json = true;
       index += 1;
       continue;
     }
-    if (arg === '-s' || arg === '--session') {
+    if (arg === "-s" || arg === "--session") {
       options.sessionName = readControlValue(argv, index, arg);
       index += 2;
       continue;
     }
-    if (arg.startsWith('-s=')) {
+    if (arg.startsWith("-s=")) {
       options.sessionName = arg.slice(3);
       index += 1;
       continue;
     }
-    if (arg.startsWith('--session=')) {
-      options.sessionName = arg.slice('--session='.length);
+    if (arg.startsWith("--session=")) {
+      options.sessionName = arg.slice("--session=".length);
       index += 1;
       continue;
     }
-    if (arg === '--socket') {
+    if (arg === "--socket") {
       options.socketPath = readControlValue(argv, index, arg);
       index += 2;
       continue;
     }
-    if (arg.startsWith('--socket=')) {
-      options.socketPath = arg.slice('--socket='.length);
+    if (arg.startsWith("--socket=")) {
+      options.socketPath = arg.slice("--socket=".length);
       index += 1;
       continue;
     }
-    if (arg === '--timeout') {
+    if (arg === "--timeout") {
       options.timeoutMs = parseControlTimeout(readControlValue(argv, index, arg));
       index += 2;
       continue;
     }
-    if (arg.startsWith('--timeout=')) {
-      options.timeoutMs = parseControlTimeout(arg.slice('--timeout='.length));
+    if (arg.startsWith("--timeout=")) {
+      options.timeoutMs = parseControlTimeout(arg.slice("--timeout=".length));
       index += 1;
       continue;
     }
@@ -274,10 +274,10 @@ export function parseControlArgs(argv) {
   }
 
   if (!options.sessionName.trim()) {
-    throw new Error('--session must not be empty');
+    throw new Error("--session must not be empty");
   }
   if (options.commandArgs.length === 0 && !options.help) {
-    throw new Error('cmd needs a command');
+    throw new Error("cmd needs a command");
   }
   return options;
 }
@@ -287,7 +287,7 @@ export function parseControlArgs(argv) {
  * @returns {string}
  */
 export function controlCommandFromArgs(args) {
-  return args.map(quoteCommandArg).join(' ');
+  return args.map(quoteCommandArg).join(" ");
 }
 
 /**
@@ -316,8 +316,10 @@ Examples:
  * @returns {string}
  */
 function sanitizeSessionName(sessionName) {
-  const value = String(sessionName || '').trim().replace(/[^A-Za-z0-9_.-]/g, '_');
-  return value || 'term-browser';
+  const value = String(sessionName || "")
+    .trim()
+    .replace(/[^A-Za-z0-9_.-]/g, "_");
+  return value || "term-browser";
 }
 
 /**
@@ -349,7 +351,7 @@ function readControlValue(argv, index, optionName) {
  */
 function parseControlTimeout(value) {
   if (!/^[0-9]+$/.test(value) || Number.parseInt(value, 10) <= 0) {
-    throw new Error('--timeout must be a positive integer');
+    throw new Error("--timeout must be a positive integer");
   }
   return Number.parseInt(value, 10);
 }
@@ -361,11 +363,11 @@ function parseControlTimeout(value) {
 async function removeStaleSocket(socketPath) {
   const probe = net.createConnection(socketPath);
   const active = await new Promise((resolve) => {
-    probe.once('connect', () => {
+    probe.once("connect", () => {
       probe.end();
       resolve(true);
     });
-    probe.once('error', () => resolve(false));
+    probe.once("error", () => resolve(false));
   });
   if (active) {
     throw new Error(`term-browser control socket is already in use: ${socketPath}`);
@@ -373,6 +375,6 @@ async function removeStaleSocket(socketPath) {
   try {
     unlinkSync(socketPath);
   } catch (error) {
-    if (error?.code !== 'ENOENT') throw error;
+    if (error?.code !== "ENOENT") throw error;
   }
 }

@@ -15,8 +15,8 @@ export function fitText(text, width) {
  * @returns {string}
  */
 export function formatValue(value) {
-  if (typeof value === 'string') return value;
-  if (value === undefined) return 'undefined';
+  if (typeof value === "string") return value;
+  if (value === undefined) return "undefined";
   try {
     return JSON.stringify(value);
   } catch {
@@ -37,7 +37,7 @@ export function errorMessage(error) {
  * @returns {value is Record<string, unknown>}
  */
 export function isRecord(value) {
-  return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
+  return Boolean(value) && typeof value === "object" && !Array.isArray(value);
 }
 
 /**
@@ -50,7 +50,7 @@ export function validateStringArrayProperty(record, property, label) {
   if (!(property in record)) return;
 
   const value = record[property];
-  if (!Array.isArray(value) || !value.every((item) => typeof item === 'string')) {
+  if (!Array.isArray(value) || !value.every((item) => typeof item === "string")) {
     throw new Error(`${label}.${property} must be an array of strings`);
   }
 }

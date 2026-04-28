@@ -1,6 +1,6 @@
-import { openSync } from 'node:fs';
-import tty from 'node:tty';
-import { toPositiveInteger } from '../utils.js';
+import { openSync } from "node:fs";
+import tty from "node:tty";
+import { toPositiveInteger } from "../utils.js";
 
 /**
  * @typedef {object} TerminalInput
@@ -142,7 +142,7 @@ export class TerminalSession {
     this.keyQueue = [];
     /** @type {PendingKeyRead[]} */
     this.pendingReads = [];
-    this.inputBuffer = '';
+    this.inputBuffer = "";
     this.mouseTrackingActive = false;
     this.rawModeActive = false;
     this.terminalStarted = false;
@@ -169,12 +169,12 @@ export class TerminalSession {
   start() {
     if (!this.isTerminalDisplay) return;
     this.terminalStarted = true;
-    this.output.write('\x1b[?25l');
+    this.output.write("\x1b[?25l");
     if (this.shouldUseAltScreen()) {
       this.altScreenActive = true;
-      this.output.write('\x1b[?1049h');
+      this.output.write("\x1b[?1049h");
     }
-    this.output.write('\x1b[H\x1b[2J\x1b[3J');
+    this.output.write("\x1b[H\x1b[2J\x1b[3J");
 
     if (this.console === false) return;
 
@@ -182,7 +182,7 @@ export class TerminalSession {
     if (this.activeInput) {
       this.activeInput.setRawMode(true);
       this.activeInput.resume();
-      this.activeInput.on('data', this.onData);
+      this.activeInput.on("data", this.onData);
       this.rawModeActive = true;
       this.enableMouseTracking();
     }
@@ -190,10 +190,10 @@ export class TerminalSession {
 
   /** @returns {void} */
   stop() {
-    this.resolvePending('');
+    this.resolvePending("");
     this.disableMouseTracking();
     if (this.rawModeActive) {
-      this.activeInput?.off('data', this.onData);
+      this.activeInput?.off("data", this.onData);
       this.activeInput?.setRawMode(false);
       this.rawModeActive = false;
     }
@@ -202,9 +202,9 @@ export class TerminalSession {
     }
     this.activeInput = undefined;
     if (!this.terminalStarted) return;
-    this.output.write('\x1b[?25h');
+    this.output.write("\x1b[?25h");
     if (this.altScreenActive) {
-      this.output.write('\x1b[?1049l');
+      this.output.write("\x1b[?1049l");
     }
     this.terminalStarted = false;
     this.altScreenActive = false;
@@ -215,10 +215,18 @@ export class TerminalSession {
    * @returns {TerminalLayout} Computed terminal layout for one frame.
    */
   layout({ cols, rows, reservedRows, cell }) {
-    const rowCount = toPositiveInteger(rows) || toPositiveInteger(this.output.rows) || toPositiveInteger(process.env.LINES) || 24;
-    const colCount = toPositiveInteger(cols) || toPositiveInteger(this.output.columns) || toPositiveInteger(process.env.COLUMNS) || 80;
+    const rowCount =
+      toPositiveInteger(rows) ||
+      toPositiveInteger(this.output.rows) ||
+      toPositiveInteger(process.env.LINES) ||
+      24;
+    const colCount =
+      toPositiveInteger(cols) ||
+      toPositiveInteger(this.output.columns) ||
+      toPositiveInteger(process.env.COLUMNS) ||
+      80;
     /** @type {MeasuredCellSize | undefined} */
-    const measuredCell = cell.mode === 'auto' ? this.measuredCell : undefined;
+    const measuredCell = cell.mode === "auto" ? this.measuredCell : undefined;
     const cellWidth = measuredCell?.width || cell.width || 10;
     const cellHeight = measuredCell?.height || cell.height || 20;
     const chromeRows = rowCount > reservedRows + 4 ? reservedRows : 0;
@@ -240,7 +248,7 @@ export class TerminalSession {
       imageRows,
       rows: rowCount,
       viewportHeight,
-      viewportWidth
+      viewportWidth,
     };
   }
 
@@ -249,7 +257,7 @@ export class TerminalSession {
    * @returns {Promise<MeasuredCellSize | undefined>} Measured cell size, when the terminal replies in time.
    */
   async detectCellSize({ cell, timeoutMs = 120 } = {}) {
-    if (cell?.mode !== 'auto' || !this.isTerminalDisplay || !this.activeInput) return undefined;
+    if (cell?.mode !== "auto" || !this.isTerminalDisplay || !this.activeInput) return undefined;
 
     const rows = toPositiveInteger(this.output.rows) || toPositiveInteger(process.env.LINES);
     const cols = toPositiveInteger(this.output.columns) || toPositiveInteger(process.env.COLUMNS);
@@ -264,7 +272,7 @@ export class TerminalSession {
       fallbackWidth: cell.width,
       height: pixels.height,
       rows,
-      width: pixels.width
+      width: pixels.width,
     });
     return this.measuredCell;
   }
@@ -278,37 +286,37 @@ export class TerminalSession {
     const mouseWasActive = this.mouseTrackingActive;
     this.disableMouseTracking();
     if (this.rawModeActive) {
-      input.off('data', this.onData);
+      input.off("data", this.onData);
     }
 
     let timer;
     let onData;
     try {
       return await new Promise((resolve) => {
-        let buffer = '';
+        let buffer = "";
         const finish = (value) => {
           clearTimeout(timer);
-          input.off('data', onData);
+          input.off("data", onData);
           resolve(value);
         };
         onData = (chunk) => {
-          buffer += chunk.toString('utf8');
+          buffer += chunk.toString("utf8");
           const match = buffer.match(/\x1b\[4;([0-9]+);([0-9]+)t/);
           if (match) {
             finish({
               height: Number.parseInt(match[1], 10),
-              width: Number.parseInt(match[2], 10)
+              width: Number.parseInt(match[2], 10),
             });
           }
         };
-        input.on('data', onData);
-        this.output.write('\x1b[14t');
+        input.on("data", onData);
+        this.output.write("\x1b[14t");
         timer = setTimeout(() => finish(undefined), timeoutMs);
       });
     } finally {
-      input.off('data', onData);
+      input.off("data", onData);
       if (this.rawModeActive) {
-        input.on('data', this.onData);
+        input.on("data", this.onData);
       }
       if (mouseWasActive) {
         this.enableMouseTracking();
@@ -328,9 +336,9 @@ export class TerminalSession {
     const headerRows = toPositiveInteger(layout.headerRows);
     const footerRows = toPositiveInteger(layout.footerRows);
     if (this.clearEachFrame) {
-      this.output.write('\x1b[H\x1b[2J');
+      this.output.write("\x1b[H\x1b[2J");
     } else {
-      this.output.write('\x1b[H');
+      this.output.write("\x1b[H");
     }
     if (headerRows > 0) {
       this.output.write(`\x1b[1;1H\x1b[2K${header}`);
@@ -339,7 +347,7 @@ export class TerminalSession {
     const imageRow = Math.max(1, imageTop + 1);
     this.output.write(`\x1b[${imageRow};1H`);
     this.output.write(stripTrailingLineFeed(imageOutput));
-    this.output.write('\x1b[J');
+    this.output.write("\x1b[J");
     const row = toPositiveInteger(this.output.rows) || 24;
     if (footerRows > 0 && row > 1) {
       this.output.write(`\x1b[${row};1H\x1b[2K${footer}`);
@@ -369,7 +377,7 @@ export class TerminalSession {
     return new Promise((resolve) => {
       const timer = setTimeout(() => {
         this.pendingReads = this.pendingReads.filter((entry) => entry.resolve !== resolve);
-        resolve('');
+        resolve("");
       }, timeoutMs);
       this.pendingReads.push({ resolve, timer });
     });
@@ -380,7 +388,7 @@ export class TerminalSession {
    * @returns {void}
    */
   handleData(chunk) {
-    this.inputBuffer += chunk.toString('utf8');
+    this.inputBuffer += chunk.toString("utf8");
     while (this.inputBuffer.length > 0) {
       const mouse = parseSgrMouse(this.inputBuffer);
       if (mouse) {
@@ -446,10 +454,10 @@ export class TerminalSession {
    */
   openInput() {
     try {
-      const fd = openSync('/dev/tty', 'r+');
+      const fd = openSync("/dev/tty", "r+");
       return new tty.ReadStream(fd);
     } catch {
-      if (this.input.isTTY && typeof this.input.setRawMode === 'function') {
+      if (this.input.isTTY && typeof this.input.setRawMode === "function") {
         return this.input;
       }
       return undefined;
@@ -459,14 +467,14 @@ export class TerminalSession {
   /** @returns {void} */
   enableMouseTracking() {
     if (this.mouseTrackingActive || !this.isTerminalDisplay) return;
-    this.output.write('\x1b[?1000;1006h');
+    this.output.write("\x1b[?1000;1006h");
     this.mouseTrackingActive = true;
   }
 
   /** @returns {void} */
   disableMouseTracking() {
     if (!this.mouseTrackingActive || !this.isTerminalDisplay) return;
-    this.output.write('\x1b[?1000;1002;1006;1016l');
+    this.output.write("\x1b[?1000;1002;1006;1016l");
     this.mouseTrackingActive = false;
   }
 }
@@ -476,7 +484,7 @@ export class TerminalSession {
  * @returns {string} Output without one trailing line feed.
  */
 function stripTrailingLineFeed(value) {
-  return value.endsWith('\n') ? value.slice(0, -1) : value;
+  return value.endsWith("\n") ? value.slice(0, -1) : value;
 }
 
 /**
@@ -496,12 +504,14 @@ function parseSgrMouse(text) {
   const wheel = (code & 64) !== 0;
 
   /** @type {TerminalMouseButton} */
-  let button = /** @type {TerminalMouseButton} */ (['left', 'middle', 'right', 'none'][lowButton] || 'none');
+  let button = /** @type {TerminalMouseButton} */ (
+    ["left", "middle", "right", "none"][lowButton] || "none"
+  );
   /** @type {TerminalMouseAction} */
-  let action = final === 'm' || lowButton === 3 ? 'release' : drag ? 'drag' : 'press';
+  let action = final === "m" || lowButton === 3 ? "release" : drag ? "drag" : "press";
   if (wheel) {
-    button = lowButton === 0 ? 'wheelUp' : lowButton === 1 ? 'wheelDown' : 'wheel';
-    action = 'wheel';
+    button = lowButton === 0 ? "wheelUp" : lowButton === 1 ? "wheelDown" : "wheel";
+    action = "wheel";
   }
 
   return {
@@ -509,11 +519,11 @@ function parseSgrMouse(text) {
       action,
       button,
       rawButton: code,
-      type: 'mouse',
+      type: "mouse",
       x,
-      y
+      y,
     },
-    length: match[0].length
+    length: match[0].length,
   };
 }
 
@@ -522,26 +532,26 @@ function parseSgrMouse(text) {
  * @returns {boolean} Whether the text may become an SGR mouse sequence.
  */
 function isPotentialSgrMousePrefix(text) {
-  if (text === '\x1b') return false;
+  if (text === "\x1b") return false;
   return /^\x1b(?:\[|\[<\d*(?:;\d*){0,2})?$/.test(text);
 }
 
 /** @type {Map<string, string>} */
 const TERMINAL_KEY_SEQUENCES = new Map([
-  ['\x1b[A', 'ArrowUp'],
-  ['\x1b[B', 'ArrowDown'],
-  ['\x1b[C', 'ArrowRight'],
-  ['\x1b[D', 'ArrowLeft'],
-  ['\x1b[H', 'Home'],
-  ['\x1b[F', 'End'],
-  ['\x1bOH', 'Home'],
-  ['\x1bOF', 'End'],
-  ['\x1b[1~', 'Home'],
-  ['\x1b[4~', 'End'],
-  ['\x1b[5~', 'PageUp'],
-  ['\x1b[6~', 'PageDown'],
-  ['\x1b[3~', 'Delete'],
-  ['\x1b[Z', 'Shift+Tab']
+  ["\x1b[A", "ArrowUp"],
+  ["\x1b[B", "ArrowDown"],
+  ["\x1b[C", "ArrowRight"],
+  ["\x1b[D", "ArrowLeft"],
+  ["\x1b[H", "Home"],
+  ["\x1b[F", "End"],
+  ["\x1bOH", "Home"],
+  ["\x1bOF", "End"],
+  ["\x1b[1~", "Home"],
+  ["\x1b[4~", "End"],
+  ["\x1b[5~", "PageUp"],
+  ["\x1b[6~", "PageDown"],
+  ["\x1b[3~", "Delete"],
+  ["\x1b[Z", "Shift+Tab"],
 ]);
 
 /**
@@ -562,7 +572,7 @@ function parseTerminalKey(text) {
  * @returns {boolean} Whether the text may become a supported terminal key sequence.
  */
 function isPotentialTerminalKeyPrefix(text) {
-  if (text === '\x1b') return false;
+  if (text === "\x1b") return false;
   for (const sequence of TERMINAL_KEY_SEQUENCES.keys()) {
     if (sequence.startsWith(text)) return true;
   }
@@ -573,7 +583,14 @@ function isPotentialTerminalKeyPrefix(text) {
  * @param {MeasuredCellSizeOptions} options Terminal text-area and fallback cell dimensions.
  * @returns {MeasuredCellSize | undefined} Inferred cell dimensions, when inputs are valid.
  */
-export function measuredCellSize({ cols, fallbackHeight = 20, fallbackWidth = 10, height, rows, width }) {
+export function measuredCellSize({
+  cols,
+  fallbackHeight = 20,
+  fallbackWidth = 10,
+  height,
+  rows,
+  width,
+}) {
   const colCount = toPositiveInteger(cols);
   const rowCount = toPositiveInteger(rows);
   const pixelWidth = toPositiveInteger(width);
@@ -585,14 +602,14 @@ export function measuredCellSize({ cols, fallbackHeight = 20, fallbackWidth = 10
     fallbackHeight,
     fallbackWidth,
     physicalHeight,
-    physicalWidth
+    physicalWidth,
   });
   return {
     height: Math.max(1, physicalHeight / pixelRatio),
     physicalHeight,
     physicalWidth,
     pixelRatio,
-    width: Math.max(1, physicalWidth / pixelRatio)
+    width: Math.max(1, physicalWidth / pixelRatio),
   };
 }
 

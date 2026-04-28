@@ -1,7 +1,7 @@
-import { spawn } from 'node:child_process';
-import { createRequire } from 'node:module';
-import path from 'node:path';
-import process from 'node:process';
+import { spawn } from "node:child_process";
+import { createRequire } from "node:module";
+import path from "node:path";
+import process from "node:process";
 
 const require = createRequire(import.meta.url);
 
@@ -63,35 +63,35 @@ export function parseInstallArgs(argv) {
     list: false,
     noShell: false,
     onlyShell: false,
-    withDeps: false
+    withDeps: false,
   };
 
   for (const arg of argv) {
     switch (arg) {
-      case '--with-deps':
+      case "--with-deps":
         options.withDeps = true;
         break;
-      case '--dry-run':
+      case "--dry-run":
         options.dryRun = true;
         break;
-      case '--list':
+      case "--list":
         options.list = true;
         break;
-      case '--force':
+      case "--force":
         options.force = true;
         break;
-      case '--only-shell':
+      case "--only-shell":
         options.onlyShell = true;
         break;
-      case '--no-shell':
+      case "--no-shell":
         options.noShell = true;
         break;
-      case '-h':
-      case '--help':
+      case "-h":
+      case "--help":
         options.help = true;
         break;
       default:
-        if (arg.startsWith('-')) {
+        if (arg.startsWith("-")) {
           throw new Error(`unknown install option: ${arg}`);
         }
         options.browsers.push(arg);
@@ -107,15 +107,15 @@ export function parseInstallArgs(argv) {
  * @returns {string[]}
  */
 export function buildPlaywrightInstallArgs(options) {
-  const args = ['install'];
-  if (options.withDeps) args.push('--with-deps');
-  if (options.dryRun) args.push('--dry-run');
-  if (options.list) args.push('--list');
-  if (options.force) args.push('--force');
-  if (options.onlyShell) args.push('--only-shell');
-  if (options.noShell) args.push('--no-shell');
+  const args = ["install"];
+  if (options.withDeps) args.push("--with-deps");
+  if (options.dryRun) args.push("--dry-run");
+  if (options.list) args.push("--list");
+  if (options.force) args.push("--force");
+  if (options.onlyShell) args.push("--only-shell");
+  if (options.noShell) args.push("--no-shell");
   if (!options.list) {
-    args.push(...(options.browsers.length ? options.browsers : ['chrome']));
+    args.push(...(options.browsers.length ? options.browsers : ["chrome"]));
   }
   return args;
 }
@@ -124,7 +124,7 @@ export function buildPlaywrightInstallArgs(options) {
  * @returns {string}
  */
 export function playwrightCliPath() {
-  return path.join(path.dirname(require.resolve('playwright-core/package.json')), 'cli.js');
+  return path.join(path.dirname(require.resolve("playwright-core/package.json")), "cli.js");
 }
 
 /**
@@ -132,7 +132,10 @@ export function playwrightCliPath() {
  * @param {RunInstallOptions} [runOptions]
  * @returns {Promise<number>}
  */
-export async function runInstallCli(argv, { stdout = process.stdout, stderr = process.stderr } = {}) {
+export async function runInstallCli(
+  argv,
+  { stdout = process.stdout, stderr = process.stderr } = {},
+) {
   const options = parseInstallArgs(argv);
   if (options.help) {
     stdout.write(installUsage());
@@ -142,10 +145,10 @@ export async function runInstallCli(argv, { stdout = process.stdout, stderr = pr
   const args = [playwrightCliPath(), ...buildPlaywrightInstallArgs(options)];
   return await new Promise((resolve, reject) => {
     const child = spawn(process.execPath, args, {
-      stdio: ['ignore', 'inherit', 'inherit']
+      stdio: ["ignore", "inherit", "inherit"],
     });
-    child.on('error', reject);
-    child.on('exit', (code, signal) => {
+    child.on("error", reject);
+    child.on("exit", (code, signal) => {
       if (signal) {
         stderr.write(`term-browser install: Playwright installer terminated by ${signal}\n`);
         resolve(1);

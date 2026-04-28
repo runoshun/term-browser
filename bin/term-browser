@@ -1,8 +1,2 @@
 #!/usr/bin/env node
-import { runCli } from '../src/cli/index.js';
-import { errorMessage } from '../src/utils.js';
-
-runCli(process.argv.slice(2)).catch((error) => {
-  console.error(`term-browser: ${errorMessage(error)}`);
-  process.exitCode = 1;
-});
+import "../src/bin/term-browser.js";

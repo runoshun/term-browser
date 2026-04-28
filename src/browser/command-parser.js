@@ -24,7 +24,7 @@
  */
 export function splitCommand(command) {
   const match = command.match(/^(\S+)(?:\s+([\s\S]*))?$/);
-  return match ? [match[1], match[2] || ''] : ['', ''];
+  return match ? [match[1], match[2] || ""] : ["", ""];
 }
 
 /**
@@ -33,8 +33,8 @@ export function splitCommand(command) {
  */
 export function parseCommandArgs(source) {
   const args = [];
-  let current = '';
-  let quote = '';
+  let current = "";
+  let quote = "";
   let escaping = false;
 
   for (const char of source) {
@@ -43,13 +43,13 @@ export function parseCommandArgs(source) {
       escaping = false;
       continue;
     }
-    if (char === '\\') {
+    if (char === "\\") {
       escaping = true;
       continue;
     }
     if (quote) {
       if (char === quote) {
-        quote = '';
+        quote = "";
       } else {
         current += char;
       }
@@ -62,14 +62,14 @@ export function parseCommandArgs(source) {
     if (/\s/.test(char)) {
       if (current) {
         args.push(current);
-        current = '';
+        current = "";
       }
       continue;
     }
     current += char;
   }
 
-  if (escaping) current += '\\';
+  if (escaping) current += "\\";
   if (quote) throw new Error(`unterminated ${quote} quote`);
   if (current) args.push(current);
   return args;
@@ -81,16 +81,16 @@ export function parseCommandArgs(source) {
  */
 export function parseSnapshotCommand(source) {
   const tokens = parseCommandArgs(source);
-  const options = { boxes: false, depth: undefined, target: '' };
+  const options = { boxes: false, depth: undefined, target: "" };
   for (let index = 0; index < tokens.length; index += 1) {
     const token = tokens[index];
-    if (token === '--boxes') {
+    if (token === "--boxes") {
       options.boxes = true;
-    } else if (token === '--depth') {
+    } else if (token === "--depth") {
       index += 1;
-      options.depth = parseNonNegativeCommandInteger(tokens[index], '--depth');
-    } else if (token.startsWith('--depth=')) {
-      options.depth = parseNonNegativeCommandInteger(token.slice('--depth='.length), '--depth');
+      options.depth = parseNonNegativeCommandInteger(tokens[index], "--depth");
+    } else if (token.startsWith("--depth=")) {
+      options.depth = parseNonNegativeCommandInteger(token.slice("--depth=".length), "--depth");
     } else if (!options.target) {
       options.target = token;
     } else {
@@ -112,13 +112,13 @@ export function parseTargetButtonCommand(source, commandName) {
   }
   if (tokens.length >= 2 && isNumericToken(tokens[0]) && isNumericToken(tokens[1])) {
     return {
-      button: tokens[2] || 'left',
-      target: `${tokens[0]} ${tokens[1]}`
+      button: tokens[2] || "left",
+      target: `${tokens[0]} ${tokens[1]}`,
     };
   }
   return {
-    button: tokens[1] || 'left',
-    target: tokens[0]
+    button: tokens[1] || "left",
+    target: tokens[0],
   };
 }
 
@@ -129,20 +129,20 @@ export function parseTargetButtonCommand(source, commandName) {
 export function parseFillCommand(source) {
   const tokens = parseCommandArgs(source);
   if (tokens.length < 2) {
-    throw new Error('usage: fill <target> <text> [--submit]');
+    throw new Error("usage: fill <target> <text> [--submit]");
   }
   const [target, ...rest] = tokens;
   let submit = false;
   const textTokens = [];
   for (const token of rest) {
-    if (token === '--submit') {
+    if (token === "--submit") {
       submit = true;
     } else {
       textTokens.push(token);
     }
   }
-  const text = textTokens.join(' ');
-  if (!text) throw new Error('usage: fill <target> <text> [--submit]');
+  const text = textTokens.join(" ");
+  if (!text) throw new Error("usage: fill <target> <text> [--submit]");
   return { submit, target, text };
 }
 
@@ -158,10 +158,10 @@ export function parseMouseWheelCommand(source) {
   if (tokens.length >= 2 && /^-?\d+$/.test(tokens[0]) && /^-?\d+$/.test(tokens[1])) {
     return {
       deltaX: Number.parseInt(tokens[0], 10),
-      deltaY: Number.parseInt(tokens[1], 10)
+      deltaY: Number.parseInt(tokens[1], 10),
     };
   }
-  throw new Error('usage: mousewheel <dx> <dy>');
+  throw new Error("usage: mousewheel <dx> <dy>");
 }
 
 /**
@@ -170,12 +170,12 @@ export function parseMouseWheelCommand(source) {
  */
 export function parseZoomCommand(source) {
   const value = source.trim();
-  if (!value) throw new Error('usage: zoom <factor|percent>');
+  if (!value) throw new Error("usage: zoom <factor|percent>");
   const match = value.match(/^([0-9]+(?:\.[0-9]+)?)(%)?$/);
-  if (!match) throw new Error('usage: zoom <factor|percent>');
+  if (!match) throw new Error("usage: zoom <factor|percent>");
   const number = Number.parseFloat(match[1]);
   const zoom = match[2] ? number / 100 : number;
-  if (!Number.isFinite(zoom) || zoom <= 0) throw new Error('zoom must be positive');
+  if (!Number.isFinite(zoom) || zoom <= 0) throw new Error("zoom must be positive");
   return zoom;
 }
 
@@ -204,7 +204,7 @@ export function requiredSingleArg(source, usageText) {
  * @returns {number}
  */
 function parseNonNegativeCommandInteger(value, optionName) {
-  if (!/^[0-9]+$/.test(String(value || ''))) {
+  if (!/^[0-9]+$/.test(String(value || ""))) {
     throw new Error(`${optionName} must be a non-negative integer`);
   }
   return Number.parseInt(value, 10);

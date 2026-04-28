@@ -2,15 +2,18 @@
   "name": "term-browser",
   "version": "0.1.0",
   "private": true,
-  "type": "module",
   "bin": {
     "term-browser": "bin/term-browser"
   },
+  "type": "module",
   "scripts": {
-    "check": "npm run syntax-check && npm run typecheck",
-    "syntax-check": "node --check bin/term-browser && find src test -name '*.js' -print0 | xargs -0 -n1 node --check",
-    "typecheck": "tsc --noEmit",
-    "test": "npm run check && node --test"
+    "build": "tsc -p tsconfig.build.json",
+    "check": "npm run typecheck && npm run lint && npm run fmt:check",
+    "fmt": "oxfmt .oxlintrc.json README.md package.json tsconfig.json tsconfig.build.json bin src test examples",
+    "fmt:check": "oxfmt --check .oxlintrc.json README.md package.json tsconfig.json tsconfig.build.json bin src test examples",
+    "lint": "oxlint src test bin",
+    "test": "npm run check && node --import tsx --test",
+    "typecheck": "tsc --noEmit"
   },
   "dependencies": {
     "playwright-core": "^1.57.0",
@@ -18,6 +21,9 @@
   },
   "devDependencies": {
     "@types/node": "^20.19.39",
+    "oxfmt": "^0.47.0",
+    "oxlint": "^1.62.0",
+    "tsx": "^4.21.0",
     "typescript": "^6.0.3"
   }
 }

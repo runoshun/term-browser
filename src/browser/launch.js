@@ -1,12 +1,12 @@
-import { spawnSync } from 'node:child_process';
-import { accessSync, constants, existsSync, readdirSync } from 'node:fs';
-import { createRequire } from 'node:module';
-import os from 'node:os';
-import path from 'node:path';
-import { pathToFileURL } from 'node:url';
-import { errorMessage, isRecord, validateStringArrayProperty } from '../utils.js';
+import { spawnSync } from "node:child_process";
+import { accessSync, constants, existsSync, readdirSync } from "node:fs";
+import { createRequire } from "node:module";
+import os from "node:os";
+import path from "node:path";
+import { pathToFileURL } from "node:url";
+import { errorMessage, isRecord, validateStringArrayProperty } from "../utils.js";
 
-const DEFAULT_CHROMIUM_ARGS = ['--no-sandbox', '--disable-dev-shm-usage'];
+const DEFAULT_CHROMIUM_ARGS = ["--no-sandbox", "--disable-dev-shm-usage"];
 
 /**
  * @typedef {object} BrowserLaunchOptions
@@ -43,27 +43,29 @@ const DEFAULT_CHROMIUM_ARGS = ['--no-sandbox', '--disable-dev-shm-usage'];
  * @returns {Promise<BrowserLaunchConfig>}
  */
 export async function createBrowserLaunchConfig(options = {}, cwd = process.cwd()) {
-  const browserChannel = options.browserChannel || '';
-  const explicitBrowserPath = resolveUserPath(options.browserPath || '', cwd);
+  const browserChannel = options.browserChannel || "";
+  const explicitBrowserPath = resolveUserPath(options.browserPath || "", cwd);
   if (explicitBrowserPath && !isExecutable(explicitBrowserPath)) {
     throw new Error(`browser executable is not executable: ${explicitBrowserPath}`);
   }
 
-  const browserPath = browserChannel ? '' : findChromiumExecutable(explicitBrowserPath);
+  const browserPath = browserChannel ? "" : findChromiumExecutable(explicitBrowserPath);
   if (!browserChannel && !browserPath) {
-    throw new Error('no Chromium/Chrome executable found. Install Playwright browsers or set CHROME_PATH.');
+    throw new Error(
+      "no Chromium/Chrome executable found. Install Playwright browsers or set CHROME_PATH.",
+    );
   }
 
   return {
     browserChannel,
     browserLaunchOptions: normalizeBrowserLaunchOptions(options.browserLaunchOptions || {}),
     browserPath,
-    chromium: await loadChromium(options.playwrightPackage || 'playwright-core', cwd),
+    chromium: await loadChromium(options.playwrightPackage || "playwright-core", cwd),
     deviceScaleFactor: options.deviceScaleFactor || 1,
     headless: options.headless !== false,
     locale: options.locale || systemLocale(),
-    profileDir: resolveUserPath(options.profileDir || '', cwd),
-    timezoneId: options.timezone || systemTimeZone()
+    profileDir: resolveUserPath(options.profileDir || "", cwd),
+    timezoneId: options.timezone || systemTimeZone(),
   };
 }
 
@@ -76,12 +78,12 @@ export async function launchBrowser(config) {
     if (config.profileDir) {
       const context = await config.chromium.launchPersistentContext(config.profileDir, {
         ...launchOptions(config),
-        ...contextOptions(config)
+        ...contextOptions(config),
       });
       return {
         browser: context.browser() || undefined,
         context,
-        page: context.pages()[0] || await context.newPage()
+        page: context.pages()[0] || (await context.newPage()),
       };
     }
 
@@ -90,17 +92,20 @@ export async function launchBrowser(config) {
     return {
       browser,
       context,
-      page: context.pages()[0] || await context.newPage()
+      page: context.pages()[0] || (await context.newPage()),
     };
   } catch (error) {
     const launchHint = config.browserChannel
       ? `Run \`term-browser install ${config.browserChannel}\`, or use --browser-path, TERM_BROWSER_BROWSER_PATH, CHROME_PATH, or PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH to point at an executable.`
-      : 'Check --browser-path, TERM_BROWSER_BROWSER_PATH, CHROME_PATH, PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH, run `term-browser install chromium`, or retry outside a restricted sandbox.';
-    throw new Error([
-      `failed to launch Chromium${config.browserChannel ? ` channel ${config.browserChannel}` : ` at ${config.browserPath}`}`,
-      launchHint,
-      `Original error: ${summarizeError(error)}`
-    ].join('\n'), { cause: error });
+      : "Check --browser-path, TERM_BROWSER_BROWSER_PATH, CHROME_PATH, PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH, run `term-browser install chromium`, or retry outside a restricted sandbox.";
+    throw new Error(
+      [
+        `failed to launch Chromium${config.browserChannel ? ` channel ${config.browserChannel}` : ` at ${config.browserPath}`}`,
+        launchHint,
+        `Original error: ${summarizeError(error)}`,
+      ].join("\n"),
+      { cause: error },
+    );
   }
 }
 
@@ -115,10 +120,14 @@ async function loadChromium(specifier, cwd) {
   try {
     module = await importFromCwd(specifier, cwd);
   } catch (error) {
-    throw new Error(`failed to load Playwright package "${specifier}": ${summarizeError(error)}`, { cause: error });
+    throw new Error(`failed to load Playwright package "${specifier}": ${summarizeError(error)}`, {
+      cause: error,
+    });
   }
 
-  const namespace = /** @type {{ chromium?: unknown, default?: { chromium?: unknown } }} */ (module);
+  const namespace = /** @type {{ chromium?: unknown, default?: { chromium?: unknown } }} */ (
+    module
+  );
   const chromium = namespace.chromium || namespace.default?.chromium;
   if (!isChromiumBrowserType(chromium)) {
     throw new Error(`Playwright package "${specifier}" must export a chromium browser type`);
@@ -132,7 +141,7 @@ async function loadChromium(specifier, cwd) {
  * @returns {Promise<unknown>}
  */
 async function importFromCwd(specifier, cwd) {
-  const requireFromCwd = createRequire(path.join(cwd, 'package.json'));
+  const requireFromCwd = createRequire(path.join(cwd, "package.json"));
   /** @type {string | undefined} */
   let resolved;
   try {
@@ -148,10 +157,14 @@ async function importFromCwd(specifier, cwd) {
  * @returns {value is import('playwright-core').BrowserType}
  */
 function isChromiumBrowserType(value) {
-  return Boolean(value)
-    && typeof value === 'object'
-    && typeof /** @type {{ launch?: unknown }} */ (value).launch === 'function'
-    && typeof /** @type {{ launchPersistentContext?: unknown }} */ (value).launchPersistentContext === 'function';
+  return (
+    Boolean(value) &&
+    typeof value === "object" &&
+    typeof (/** @type {{ launch?: unknown }} */ (value).launch) === "function" &&
+    typeof (
+      /** @type {{ launchPersistentContext?: unknown }} */ (value).launchPersistentContext
+    ) === "function"
+  );
 }
 
 /**
@@ -160,10 +173,10 @@ function isChromiumBrowserType(value) {
  */
 function normalizeBrowserLaunchOptions(value) {
   if (!isRecord(value)) {
-    throw new Error('browserLaunchOptions must be an object');
+    throw new Error("browserLaunchOptions must be an object");
   }
 
-  validateStringArrayProperty(value, 'args', 'browserLaunchOptions');
+  validateStringArrayProperty(value, "args", "browserLaunchOptions");
   return value;
 }
 
@@ -175,7 +188,7 @@ function launchOptions(config) {
   /** @type {import('playwright-core').LaunchOptions} */
   const baseOptions = {
     args: DEFAULT_CHROMIUM_ARGS,
-    headless: config.headless
+    headless: config.headless,
   };
   const extraOptions = { ...config.browserLaunchOptions };
   const extraArgs = Array.isArray(extraOptions.args) ? extraOptions.args : [];
@@ -185,7 +198,7 @@ function launchOptions(config) {
   const options = {
     ...baseOptions,
     ...extraOptions,
-    args: [...baseOptions.args, ...extraArgs]
+    args: [...baseOptions.args, ...extraArgs],
   };
   if (config.browserChannel) {
     options.channel = config.browserChannel;
@@ -202,7 +215,7 @@ function launchOptions(config) {
 function contextOptions(config) {
   /** @type {import('playwright-core').BrowserContextOptions} */
   const options = {
-    deviceScaleFactor: config.deviceScaleFactor
+    deviceScaleFactor: config.deviceScaleFactor,
   };
   if (config.locale) options.locale = config.locale;
   if (config.timezoneId) options.timezoneId = config.timezoneId;
@@ -213,11 +226,11 @@ function contextOptions(config) {
  * @param {string} [explicitPath]
  * @returns {string}
  */
-function findChromiumExecutable(explicitPath = '') {
+function findChromiumExecutable(explicitPath = "") {
   const explicit = [
     explicitPath,
     process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH,
-    process.env.CHROME_PATH
+    process.env.CHROME_PATH,
   ].filter(Boolean);
   for (const candidate of explicit) {
     if (isExecutable(candidate)) return candidate;
@@ -227,10 +240,10 @@ function findChromiumExecutable(explicitPath = '') {
     if (isExecutable(candidate)) return candidate;
   }
 
-  for (const command of ['chromium-browser', 'chromium', 'google-chrome', 'chrome']) {
-    const found = spawnSync('command', ['-v', command], {
-      encoding: 'utf8',
-      shell: true
+  for (const command of ["chromium-browser", "chromium", "google-chrome", "chrome"]) {
+    const found = spawnSync("command", ["-v", command], {
+      encoding: "utf8",
+      shell: true,
     });
     const executable = found.stdout.trim();
     if (found.status === 0 && executable && isExecutable(executable)) {
@@ -238,7 +251,7 @@ function findChromiumExecutable(explicitPath = '') {
     }
   }
 
-  return '';
+  return "";
 }
 
 /**
@@ -248,9 +261,9 @@ function findChromiumExecutable(explicitPath = '') {
  */
 function resolveUserPath(value, cwd) {
   const trimmed = value.trim();
-  if (!trimmed) return '';
-  if (trimmed === '~') return os.homedir();
-  if (trimmed.startsWith('~/')) return path.join(os.homedir(), trimmed.slice(2));
+  if (!trimmed) return "";
+  if (trimmed === "~") return os.homedir();
+  if (trimmed.startsWith("~/")) return path.join(os.homedir(), trimmed.slice(2));
   return path.resolve(cwd, trimmed);
 }
 
@@ -258,14 +271,14 @@ function resolveUserPath(value, cwd) {
  * @returns {string}
  */
 function systemLocale() {
-  return Intl.DateTimeFormat().resolvedOptions().locale || '';
+  return Intl.DateTimeFormat().resolvedOptions().locale || "";
 }
 
 /**
  * @returns {string}
  */
 function systemTimeZone() {
-  return Intl.DateTimeFormat().resolvedOptions().timeZone || '';
+  return Intl.DateTimeFormat().resolvedOptions().timeZone || "";
 }
 
 /**
@@ -274,15 +287,15 @@ function systemTimeZone() {
 function playwrightCacheCandidates() {
   const roots = [
     process.env.PLAYWRIGHT_BROWSERS_PATH,
-    path.join(os.homedir(), '.cache', 'ms-playwright')
+    path.join(os.homedir(), ".cache", "ms-playwright"),
   ].filter(Boolean);
 
   const candidates = [];
   for (const root of roots) {
     if (!existsSync(root)) continue;
     for (const entry of readdirSync(root, { withFileTypes: true })) {
-      if (!entry.isDirectory() || !entry.name.startsWith('chromium-')) continue;
-      const executable = path.join(root, entry.name, 'chrome-linux64', 'chrome');
+      if (!entry.isDirectory() || !entry.name.startsWith("chromium-")) continue;
+      const executable = path.join(root, entry.name, "chrome-linux64", "chrome");
       candidates.push(executable);
     }
   }
@@ -321,20 +334,25 @@ function isExecutable(candidate) {
 function summarizeError(error) {
   const message = errorMessage(error);
   const lines = message
-    .split('\n')
+    .split("\n")
     .map((line) => line.trim())
     .filter(Boolean);
   const summary = [];
 
   for (const line of lines) {
-    if (line.startsWith('<launching>') || line.startsWith('Call log:') || line.startsWith('- ')) {
+    if (line.startsWith("<launching>") || line.startsWith("Call log:") || line.startsWith("- ")) {
       continue;
     }
-    if (line.startsWith('<launched>') || line.includes('[err]') || line.includes('ERROR:') || summary.length === 0) {
-      summary.push(line.replace(/\x1b\[[0-9;]*m/g, ''));
+    if (
+      line.startsWith("<launched>") ||
+      line.includes("[err]") ||
+      line.includes("ERROR:") ||
+      summary.length === 0
+    ) {
+      summary.push(line.replace(/\x1b\[[0-9;]*m/g, ""));
     }
     if (summary.length >= 4) break;
   }
 
-  return summary.join('\n') || message.slice(0, 500);
+  return summary.join("\n") || message.slice(0, 500);
 }

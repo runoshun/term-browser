@@ -1,4 +1,5 @@
 node_modules/
+dist/
 .term-browser/
 .playwright-cli/
 .codex

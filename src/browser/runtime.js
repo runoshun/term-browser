@@ -1,7 +1,7 @@
-import { resolveAddress } from './address.js';
-import { createBrowserLaunchConfig, launchBrowser } from './launch.js';
-import { createSnapshot } from './snapshot.js';
-import { parsePointTarget } from './target.js';
+import { resolveAddress } from "./address.js";
+import { createBrowserLaunchConfig, launchBrowser } from "./launch.js";
+import { createSnapshot } from "./snapshot.js";
+import { parsePointTarget } from "./target.js";
 
 /**
  * @typedef {import('./launch.js').BrowserLaunchOptions} BrowserRuntimeOptions
@@ -70,7 +70,7 @@ export async function createBrowserRuntime(options = {}) {
   const cwd = process.cwd();
   return new BrowserRuntime({
     cwd,
-    launchConfig: await createBrowserLaunchConfig(options, cwd)
+    launchConfig: await createBrowserLaunchConfig(options, cwd),
   });
 }
 
@@ -78,10 +78,7 @@ class BrowserRuntime {
   /**
    * @param {BrowserRuntimeConfig} config
    */
-  constructor({
-    cwd,
-    launchConfig
-  }) {
+  constructor({ cwd, launchConfig }) {
     /** @type {string} */
     this.cwd = cwd;
     /** @type {BrowserLaunchConfig} */
@@ -120,7 +117,7 @@ class BrowserRuntime {
     const resolved = await resolveAddress(address, this.cwd);
     const previousServer = this.localServer;
     try {
-      await this.page.goto(resolved.url, { waitUntil: 'domcontentloaded', timeout: 30000 });
+      await this.page.goto(resolved.url, { waitUntil: "domcontentloaded", timeout: 30000 });
       await this.applyZoom();
       this.localServer = resolved.server;
       await previousServer?.close();
@@ -146,7 +143,7 @@ class BrowserRuntime {
    */
   async screenshot() {
     await this.waitForRenderReady();
-    return await this.page.screenshot({ type: 'png', animations: 'disabled' });
+    return await this.page.screenshot({ type: "png", animations: "disabled" });
   }
 
   /**
@@ -154,7 +151,7 @@ class BrowserRuntime {
    */
   async isLoading() {
     try {
-      return await this.page.evaluate(() => document.readyState !== 'complete');
+      return await this.page.evaluate(() => document.readyState !== "complete");
     } catch {
       return true;
     }
@@ -192,7 +189,7 @@ class BrowserRuntime {
   async applyZoom() {
     await this.page.evaluate((zoom) => {
       const root = document.documentElement;
-      root.style.zoom = zoom === 1 ? '' : String(zoom);
+      root.style.zoom = zoom === 1 ? "" : String(zoom);
     }, this.zoom);
   }
 
@@ -210,11 +207,14 @@ class BrowserRuntime {
    * @returns {Promise<void>}
    */
   async scrollBy(deltaX, deltaY) {
-    await this.page.evaluate(({ x, y }) => {
-      const scroller = document.scrollingElement || document.documentElement;
-      scroller.scrollLeft += x;
-      scroller.scrollTop += y;
-    }, { x: deltaX, y: deltaY });
+    await this.page.evaluate(
+      ({ x, y }) => {
+        const scroller = document.scrollingElement || document.documentElement;
+        scroller.scrollLeft += x;
+        scroller.scrollTop += y;
+      },
+      { x: deltaX, y: deltaY },
+    );
     await this.waitForScrollStable();
   }
 
@@ -225,9 +225,9 @@ class BrowserRuntime {
   async scrollTo(position) {
     await this.page.evaluate((target) => {
       const scroller = document.scrollingElement || document.documentElement;
-      if (target === 'top') {
+      if (target === "top") {
         scroller.scrollTop = 0;
-      } else if (target === 'bottom') {
+      } else if (target === "bottom") {
         scroller.scrollTop = scroller.scrollHeight;
       }
     }, position);
@@ -249,7 +249,7 @@ class BrowserRuntime {
    * @param {MouseButton} [button]
    * @returns {Promise<void>}
    */
-  async clickTarget(target, button = 'left') {
+  async clickTarget(target, button = "left") {
     const point = parsePointTarget(target);
     if (point) {
       await this.page.mouse.click(point.x, point.y, { button });
@@ -264,7 +264,7 @@ class BrowserRuntime {
    * @param {MouseButton} [button]
    * @returns {Promise<void>}
    */
-  async dblclickTarget(target, button = 'left') {
+  async dblclickTarget(target, button = "left") {
     const point = parsePointTarget(target);
     if (point) {
       await this.page.mouse.dblclick(point.x, point.y, { button });
@@ -296,7 +296,7 @@ class BrowserRuntime {
   async fillTarget(target, text, { submit = false } = {}) {
     await this.page.locator(this.resolveTarget(target)).fill(text);
     if (submit) {
-      await this.page.keyboard.press('Enter');
+      await this.page.keyboard.press("Enter");
     }
     await this.waitForRenderReady();
   }
@@ -352,15 +352,15 @@ class BrowserRuntime {
    * @param {TargetInput} [target]
    * @returns {Promise<unknown>}
    */
-  async evaluateTarget(expression, target = '') {
+  async evaluateTarget(expression, target = "") {
     if (!target) return await this.evaluate(expression);
     return await withTimeout(
       this.page.locator(this.resolveTarget(target)).evaluate((element, source) => {
         const value = globalThis.eval(source);
-        return typeof value === 'function' ? value(element) : value;
+        return typeof value === "function" ? value(element) : value;
       }, expression),
       5000,
-      'element evaluation timed out after 5000ms'
+      "element evaluation timed out after 5000ms",
     );
   }
 
@@ -370,24 +370,28 @@ class BrowserRuntime {
    */
   async runCode(source) {
     const code = source.trim();
-    if (!code) throw new Error('run-code needs JavaScript source');
+    if (!code) throw new Error("run-code needs JavaScript source");
     const fn = globalThis.eval(code);
-    if (typeof fn !== 'function') {
-      throw new Error('run-code source must evaluate to a function');
+    if (typeof fn !== "function") {
+      throw new Error("run-code source must evaluate to a function");
     }
-    return await withTimeout(Promise.resolve(fn(this.page)), 10000, 'run-code timed out after 10000ms');
+    return await withTimeout(
+      Promise.resolve(fn(this.page)),
+      10000,
+      "run-code timed out after 10000ms",
+    );
   }
 
   /**
    * @param {SnapshotOptions} [options]
    * @returns {Promise<string>}
    */
-  async snapshot({ target = '', depth = undefined, boxes = false } = {}) {
-    const resolvedTarget = target ? this.resolveTarget(target) : '';
+  async snapshot({ target = "", depth = undefined, boxes = false } = {}) {
+    const resolvedTarget = target ? this.resolveTarget(target) : "";
     const result = await this.page.evaluate(createSnapshot, {
       boxes,
       depth,
-      target: resolvedTarget
+      target: resolvedTarget,
     });
     this.snapshotRefs = new Map(result.refs.map((entry) => [entry.ref, entry.selector]));
     return result.text;
@@ -399,7 +403,7 @@ class BrowserRuntime {
    */
   resolveTarget(target) {
     const trimmed = target.trim();
-    if (!trimmed) throw new Error('target is empty');
+    if (!trimmed) throw new Error("target is empty");
     return this.snapshotRefs.get(trimmed) || trimmed;
   }
 
@@ -407,21 +411,21 @@ class BrowserRuntime {
    * @returns {Promise<void>}
    */
   async reload() {
-    await this.page.reload({ waitUntil: 'domcontentloaded', timeout: 30000 });
+    await this.page.reload({ waitUntil: "domcontentloaded", timeout: 30000 });
   }
 
   /**
    * @returns {Promise<void>}
    */
   async back() {
-    await this.page.goBack({ waitUntil: 'domcontentloaded', timeout: 30000 }).catch(() => null);
+    await this.page.goBack({ waitUntil: "domcontentloaded", timeout: 30000 }).catch(() => null);
   }
 
   /**
    * @returns {Promise<void>}
    */
   async forward() {
-    await this.page.goForward({ waitUntil: 'domcontentloaded', timeout: 30000 }).catch(() => null);
+    await this.page.goForward({ waitUntil: "domcontentloaded", timeout: 30000 }).catch(() => null);
   }
 
   /**
@@ -432,10 +436,10 @@ class BrowserRuntime {
     return await withTimeout(
       this.page.evaluate(async (source) => {
         const value = globalThis.eval(source);
-        return typeof value === 'function' ? await value() : value;
+        return typeof value === "function" ? await value() : value;
       }, expression),
       5000,
-      'js evaluation timed out after 5000ms'
+      "js evaluation timed out after 5000ms",
     );
   }
 
@@ -443,54 +447,56 @@ class BrowserRuntime {
    * @returns {string}
    */
   currentUrl() {
-    return this.page?.url() || '';
+    return this.page?.url() || "";
   }
 
   /**
    * @returns {Promise<void>}
    */
   async waitForRenderReady() {
-    await this.page.evaluate(() => new Promise((resolve) => {
-      requestAnimationFrame(() => requestAnimationFrame(resolve));
-    }));
+    await this.page.evaluate(
+      () =>
+        new Promise((resolve) => {
+          requestAnimationFrame(() => requestAnimationFrame(resolve));
+        }),
+    );
   }
 
   /**
    * @returns {Promise<void>}
    */
   async waitForScrollStable() {
-    await this.page.evaluate(() => new Promise((resolve) => {
-      const position = () => {
-        const scroller = document.scrollingElement || document.documentElement;
-        return `${scroller.scrollLeft},${scroller.scrollTop}`;
-      };
-      let previous = position();
-      let stableFrames = 0;
+    await this.page.evaluate(
+      () =>
+        new Promise((resolve) => {
+          const position = () => {
+            const scroller = document.scrollingElement || document.documentElement;
+            return `${scroller.scrollLeft},${scroller.scrollTop}`;
+          };
+          let previous = position();
+          let stableFrames = 0;
 
-      const tick = () => {
-        const current = position();
-        stableFrames = current === previous ? stableFrames + 1 : 0;
-        previous = current;
-        if (stableFrames >= 2) {
-          resolve();
-          return;
-        }
-        requestAnimationFrame(tick);
-      };
+          const tick = () => {
+            const current = position();
+            stableFrames = current === previous ? stableFrames + 1 : 0;
+            previous = current;
+            if (stableFrames >= 2) {
+              resolve();
+              return;
+            }
+            requestAnimationFrame(tick);
+          };
 
-      requestAnimationFrame(tick);
-    }));
+          requestAnimationFrame(tick);
+        }),
+    );
   }
 
   /**
    * @returns {Promise<void>}
    */
   async close() {
-    const cleanup = [
-      this.localServer?.close(),
-      this.context?.close(),
-      this.browser?.close()
-    ];
+    const cleanup = [this.localServer?.close(), this.context?.close(), this.browser?.close()];
     await Promise.allSettled(cleanup.filter(Boolean));
   }
 }

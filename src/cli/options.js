@@ -1,4 +1,4 @@
-import { isRecord, validateStringArrayProperty } from '../utils.js';
+import { isRecord, validateStringArrayProperty } from "../utils.js";
 
 /**
  * @typedef {'auto'|'kitty'|'iterm2'|'block'|'sixel'} RendererName
@@ -117,21 +117,25 @@ Examples:
  * @returns {TermBrowserOptions}
  */
 export function parseArgs(argv) {
-  const defaultBrowserPath = process.env.TERM_BROWSER_BROWSER_PATH || '';
-  const defaultBrowserChannel = process.env.TERM_BROWSER_BROWSER_CHANNEL || (defaultBrowserPath ? '' : 'chrome');
+  const defaultBrowserPath = process.env.TERM_BROWSER_BROWSER_PATH || "";
+  const defaultBrowserChannel =
+    process.env.TERM_BROWSER_BROWSER_CHANNEL || (defaultBrowserPath ? "" : "chrome");
   let browserPathExplicit = Boolean(defaultBrowserPath);
   let browserChannelExplicit = Boolean(process.env.TERM_BROWSER_BROWSER_CHANNEL);
   /** @type {TermBrowserOptions} */
   const options = {
-    altScreen: 'auto',
+    altScreen: "auto",
     browserChannel: defaultBrowserChannel,
-    browserLaunchOptions: parseJsonObjectOption(process.env.TERM_BROWSER_BROWSER_LAUNCH_OPTIONS || '', 'TERM_BROWSER_BROWSER_LAUNCH_OPTIONS'),
+    browserLaunchOptions: parseJsonObjectOption(
+      process.env.TERM_BROWSER_BROWSER_LAUNCH_OPTIONS || "",
+      "TERM_BROWSER_BROWSER_LAUNCH_OPTIONS",
+    ),
     browserPath: defaultBrowserPath,
-    playwrightPackage: process.env.TERM_BROWSER_PLAYWRIGHT_PACKAGE || 'playwright-core',
-    cell: { mode: 'auto', width: 10, height: 20 },
+    playwrightPackage: process.env.TERM_BROWSER_PLAYWRIGHT_PACKAGE || "playwright-core",
+    cell: { mode: "auto", width: 10, height: 20 },
     clearEachFrame: false,
-    console: 'auto',
-    controlSocket: '',
+    console: "auto",
+    controlSocket: "",
     cols: undefined,
     deviceScaleFactor: 1,
     display: true,
@@ -140,151 +144,161 @@ export function parseArgs(argv) {
     help: false,
     intervalMs: 5000,
     keyScrollPixels: 240,
-    locale: process.env.TERM_BROWSER_LOCALE || '',
-    profileDir: process.env.TERM_BROWSER_PROFILE_DIR || '~/.local/share/term-browser/profiles/default',
-    renderer: 'auto',
+    locale: process.env.TERM_BROWSER_LOCALE || "",
+    profileDir:
+      process.env.TERM_BROWSER_PROFILE_DIR || "~/.local/share/term-browser/profiles/default",
+    renderer: "auto",
     reservedRows: 2,
     rows: undefined,
-    sessionName: process.env.TERM_BROWSER_SESSION || 'term-browser',
-    target: '',
-    timezone: process.env.TERM_BROWSER_TIMEZONE || '',
-    wheelScrollPixels: 100
+    sessionName: process.env.TERM_BROWSER_SESSION || "term-browser",
+    target: "",
+    timezone: process.env.TERM_BROWSER_TIMEZONE || "",
+    wheelScrollPixels: 100,
   };
 
-  for (let index = 0; index < argv.length;) {
+  for (let index = 0; index < argv.length; ) {
     const arg = argv[index];
 
     switch (arg) {
-      case '--interval':
+      case "--interval":
         options.intervalMs = parsePositiveNumber(readValue(argv, index, arg)) * 1000;
         index += 2;
         break;
-      case '--frames':
-        options.frames = parseNonNegativeInteger(readValue(argv, index, arg), '--frames');
+      case "--frames":
+        options.frames = parseNonNegativeInteger(readValue(argv, index, arg), "--frames");
         index += 2;
         break;
-      case '--once':
+      case "--once":
         options.frames = 1;
         index += 1;
         break;
-      case '--cols':
-        options.cols = parsePositiveInteger(readValue(argv, index, arg), '--cols');
+      case "--cols":
+        options.cols = parsePositiveInteger(readValue(argv, index, arg), "--cols");
         index += 2;
         break;
-      case '--rows':
-        options.rows = parsePositiveInteger(readValue(argv, index, arg), '--rows');
+      case "--rows":
+        options.rows = parsePositiveInteger(readValue(argv, index, arg), "--rows");
         index += 2;
         break;
-      case '--cell':
+      case "--cell":
         options.cell = parseCell(readValue(argv, index, arg));
         index += 2;
         break;
-      case '--device-scale-factor':
-      case '--dpr':
-        options.deviceScaleFactor = parsePositiveNumber(readValue(argv, index, arg), '--device-scale-factor');
+      case "--device-scale-factor":
+      case "--dpr":
+        options.deviceScaleFactor = parsePositiveNumber(
+          readValue(argv, index, arg),
+          "--device-scale-factor",
+        );
         index += 2;
         break;
-      case '--profile-dir':
+      case "--profile-dir":
         options.profileDir = readNonEmptyValue(argv, index, arg);
         index += 2;
         break;
-      case '--browser-path':
+      case "--browser-path":
         options.browserPath = readNonEmptyValue(argv, index, arg);
         browserPathExplicit = true;
         if (!browserChannelExplicit) {
-          options.browserChannel = '';
+          options.browserChannel = "";
         }
         index += 2;
         break;
-      case '--browser-channel':
+      case "--browser-channel":
         options.browserChannel = readNonEmptyValue(argv, index, arg);
         browserChannelExplicit = true;
         index += 2;
         break;
-      case '--playwright-package':
+      case "--playwright-package":
         options.playwrightPackage = readNonEmptyValue(argv, index, arg);
         index += 2;
         break;
-      case '--browser-launch-options':
-      case '--chromium-launch-options':
+      case "--browser-launch-options":
+      case "--chromium-launch-options":
         options.browserLaunchOptions = parseJsonObjectOption(readValue(argv, index, arg), arg);
         index += 2;
         break;
-      case '--headful':
+      case "--headful":
         options.headless = false;
         index += 1;
         break;
-      case '--locale':
+      case "--locale":
         options.locale = readNonEmptyValue(argv, index, arg);
         index += 2;
         break;
-      case '--timezone':
+      case "--timezone":
         options.timezone = readNonEmptyValue(argv, index, arg);
         index += 2;
         break;
-      case '--reserved-rows':
-        options.reservedRows = parseNonNegativeInteger(readValue(argv, index, arg), '--reserved-rows');
+      case "--reserved-rows":
+        options.reservedRows = parseNonNegativeInteger(
+          readValue(argv, index, arg),
+          "--reserved-rows",
+        );
         index += 2;
         break;
-      case '--wheel-scroll':
-        options.wheelScrollPixels = parsePositiveInteger(readValue(argv, index, arg), '--wheel-scroll');
+      case "--wheel-scroll":
+        options.wheelScrollPixels = parsePositiveInteger(
+          readValue(argv, index, arg),
+          "--wheel-scroll",
+        );
         index += 2;
         break;
-      case '--key-scroll':
-        options.keyScrollPixels = parsePositiveInteger(readValue(argv, index, arg), '--key-scroll');
+      case "--key-scroll":
+        options.keyScrollPixels = parsePositiveInteger(readValue(argv, index, arg), "--key-scroll");
         index += 2;
         break;
-      case '--renderer':
-      case '-r':
+      case "--renderer":
+      case "-r":
         options.renderer = /** @type {RendererName} */ (readValue(argv, index, arg).toLowerCase());
         index += 2;
         break;
-      case '--session':
+      case "--session":
         options.sessionName = readValue(argv, index, arg);
         index += 2;
         break;
-      case '--control-socket':
+      case "--control-socket":
         options.controlSocket = readValue(argv, index, arg);
         index += 2;
         break;
-      case '-p':
-      case '--pixelation':
+      case "-p":
+      case "--pixelation":
         options.renderer = /** @type {RendererName} */ (readValue(argv, index, arg).toLowerCase());
         index += 2;
         break;
-      case '--alt-screen':
+      case "--alt-screen":
         options.altScreen = true;
         index += 1;
         break;
-      case '--no-alt-screen':
+      case "--no-alt-screen":
         options.altScreen = false;
         index += 1;
         break;
-      case '--clear-each-frame':
+      case "--clear-each-frame":
         options.clearEachFrame = true;
         index += 1;
         break;
-      case '--no-console':
+      case "--no-console":
         options.console = false;
         index += 1;
         break;
-      case '--no-display':
+      case "--no-display":
         options.display = false;
         index += 1;
         break;
-      case '-h':
-      case '--help':
+      case "-h":
+      case "--help":
         options.help = true;
         index += 1;
         break;
-      case '--':
+      case "--":
         index += 1;
         for (; index < argv.length; index += 1) {
           setTarget(options, argv[index]);
         }
         break;
       default:
-        if (arg.startsWith('-')) {
+        if (arg.startsWith("-")) {
           throw new Error(`unknown option: ${arg}`);
         }
         setTarget(options, arg);
@@ -293,21 +307,26 @@ export function parseArgs(argv) {
     }
   }
 
-  const allowedRenderers = new Set(['auto', 'kitty', 'iterm2', 'block', 'sixel']);
+  const allowedRenderers = new Set(["auto", "kitty", "iterm2", "block", "sixel"]);
   if (!allowedRenderers.has(options.renderer)) {
-    throw new Error('--renderer must be auto, kitty, iterm2, block, or sixel');
+    throw new Error("--renderer must be auto, kitty, iterm2, block, or sixel");
   }
 
   if (!options.sessionName.trim()) {
-    throw new Error('--session must not be empty');
+    throw new Error("--session must not be empty");
   }
 
   if (options.controlSocket && !options.controlSocket.trim()) {
-    throw new Error('--control-socket must not be empty');
+    throw new Error("--control-socket must not be empty");
   }
 
-  if (options.browserPath && options.browserChannel && browserPathExplicit && browserChannelExplicit) {
-    throw new Error('--browser-path and --browser-channel cannot be used together');
+  if (
+    options.browserPath &&
+    options.browserChannel &&
+    browserPathExplicit &&
+    browserChannelExplicit
+  ) {
+    throw new Error("--browser-path and --browser-channel cannot be used together");
   }
 
   return options;
@@ -352,7 +371,7 @@ function parseJsonObjectOption(value, optionName) {
   let parsed;
   try {
     parsed = JSON.parse(value);
-  } catch (error) {
+  } catch {
     throw new Error(`${optionName} must be valid JSON`);
   }
 
@@ -360,7 +379,7 @@ function parseJsonObjectOption(value, optionName) {
     throw new Error(`${optionName} must be a JSON object`);
   }
 
-  validateStringArrayProperty(parsed, 'args', optionName);
+  validateStringArrayProperty(parsed, "args", optionName);
   return parsed;
 }
 
@@ -371,7 +390,7 @@ function parseJsonObjectOption(value, optionName) {
  */
 function setTarget(options, value) {
   if (options.target) {
-    throw new Error('only one url-or-html-file is supported');
+    throw new Error("only one url-or-html-file is supported");
   }
   options.target = value;
 }
@@ -381,7 +400,7 @@ function setTarget(options, value) {
  * @param {string} [optionName]
  * @returns {number}
  */
-function parsePositiveNumber(value, optionName = '--interval') {
+function parsePositiveNumber(value, optionName = "--interval") {
   const number = Number(value);
   if (!Number.isFinite(number) || number <= 0) {
     throw new Error(`${optionName} must be a positive number`);
@@ -418,16 +437,16 @@ function parseNonNegativeInteger(value, optionName) {
  * @returns {TerminalCellSize}
  */
 function parseCell(value) {
-  if (value === 'auto') {
-    return { mode: 'auto', width: 10, height: 20 };
+  if (value === "auto") {
+    return { mode: "auto", width: 10, height: 20 };
   }
   const match = value.match(/^([1-9][0-9]*)x([1-9][0-9]*)$/);
   if (!match) {
-    throw new Error('--cell must be auto or <width>x<height>');
+    throw new Error("--cell must be auto or <width>x<height>");
   }
   return {
-    mode: 'fixed',
+    mode: "fixed",
     width: Number.parseInt(match[1], 10),
-    height: Number.parseInt(match[2], 10)
+    height: Number.parseInt(match[2], 10),
   };
 }

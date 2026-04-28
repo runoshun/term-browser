@@ -1,5 +1,5 @@
-import path from 'node:path';
-import { createLocalServer, isLocalFile } from './local-file-server.js';
+import path from "node:path";
+import { createLocalServer, isLocalFile } from "./local-file-server.js";
 
 /**
  * @typedef {object} LocalServerResponse
@@ -19,7 +19,7 @@ import { createLocalServer, isLocalFile } from './local-file-server.js';
 export async function resolveAddress(input, cwd) {
   const trimmed = input.trim();
   if (!trimmed) {
-    throw new Error('address is empty');
+    throw new Error("address is empty");
   }
 
   if (await isLocalFile(trimmed, cwd)) {
@@ -27,7 +27,7 @@ export async function resolveAddress(input, cwd) {
     const server = await createLocalServer(path.dirname(absolutePath));
     return {
       server,
-      url: `${server.origin}/${encodeURIComponent(path.basename(absolutePath))}`
+      url: `${server.origin}/${encodeURIComponent(path.basename(absolutePath))}`,
     };
   }
 
@@ -35,10 +35,10 @@ export async function resolveAddress(input, cwd) {
     return { server: undefined, url: trimmed };
   }
 
-  if (trimmed.includes(' ')) {
+  if (trimmed.includes(" ")) {
     return {
       server: undefined,
-      url: `https://www.google.com/search?q=${encodeURIComponent(trimmed)}`
+      url: `https://www.google.com/search?q=${encodeURIComponent(trimmed)}`,
     };
   }
 

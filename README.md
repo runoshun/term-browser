@@ -160,12 +160,12 @@ runtime/tmp directory. Use `--control-socket` on both the browser process and
 
 ## Renderer Support
 
-| Renderer | Status | Notes |
-| --- | --- | --- |
-| `kitty` | Supported | Emits kitty graphics protocol PNG chunks. |
-| `iterm2` | Supported | Emits iTerm2 inline image escape output. |
-| `block` | Supported | Decodes PNG with pure JS and renders ANSI truecolor half blocks. |
-| `sixel` | Not supported | Fails early with an explicit unsupported-renderer error. |
+| Renderer | Status        | Notes                                                            |
+| -------- | ------------- | ---------------------------------------------------------------- |
+| `kitty`  | Supported     | Emits kitty graphics protocol PNG chunks.                        |
+| `iterm2` | Supported     | Emits iTerm2 inline image escape output.                         |
+| `block`  | Supported     | Decodes PNG with pure JS and renders ANSI truecolor half blocks. |
+| `sixel`  | Not supported | Fails early with an explicit unsupported-renderer error.         |
 
 When running inside tmux, `auto` checks the current tmux client's outer terminal
 name, so kitty and ghostty should select the kitty renderer automatically in
