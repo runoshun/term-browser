@@ -12,7 +12,7 @@
     "fmt": "oxfmt .oxlintrc.json README.md package.json tsconfig.json tsconfig.build.json bin src test examples",
     "fmt:check": "oxfmt --check .oxlintrc.json README.md package.json tsconfig.json tsconfig.build.json bin src test examples",
     "lint": "oxlint src test bin",
-    "test": "npm run check && node --import tsx --test",
+    "test": "npm run check && node --import tsx --test test/**/*.test.ts",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
