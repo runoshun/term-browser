@@ -3,20 +3,12 @@ import { realpath, stat } from "node:fs/promises";
 import http from "node:http";
 import path from "node:path";
 
-/**
- * Handle returned by the local static file server.
- *
- * @typedef {object} LocalServerHandle
- * @property {string} origin
- * @property {() => Promise<void>} close
- */
+export type LocalServerHandle = {
+  close: () => Promise<void>;
+  origin: string;
+};
 
-/**
- * @param {string} input
- * @param {string} cwd
- * @returns {Promise<boolean>}
- */
-export async function isLocalFile(input, cwd) {
+export async function isLocalFile(input: string, cwd: string): Promise<boolean> {
   if (/^[A-Za-z][A-Za-z0-9+.-]*:/.test(input)) return false;
   const candidate = path.resolve(cwd, input);
   try {
@@ -27,11 +19,7 @@ export async function isLocalFile(input, cwd) {
   }
 }
 
-/**
- * @param {string} rootDirectory
- * @returns {Promise<LocalServerHandle>}
- */
-export async function createLocalServer(rootDirectory) {
+export async function createLocalServer(rootDirectory: string): Promise<LocalServerHandle> {
   const root = path.resolve(rootDirectory);
   const rootReal = await realpath(root);
 
@@ -66,7 +54,7 @@ export async function createLocalServer(rootDirectory) {
     }
   });
 
-  await new Promise((resolve, reject) => {
+  await new Promise<void>((resolve, reject) => {
     server.once("error", reject);
     server.listen(0, "127.0.0.1", () => resolve());
   });
@@ -78,18 +66,14 @@ export async function createLocalServer(rootDirectory) {
   return {
     origin: `http://127.0.0.1:${address.port}`,
     close() {
-      return new Promise((resolve, reject) => {
+      return new Promise<void>((resolve, reject) => {
         server.close((error) => (error ? reject(error) : resolve()));
       });
     },
   };
 }
 
-/**
- * @param {string} filePath
- * @returns {string}
- */
-function contentType(filePath) {
+function contentType(filePath: string): string {
   switch (path.extname(filePath).toLowerCase()) {
     case ".css":
       return "text/css; charset=utf-8";

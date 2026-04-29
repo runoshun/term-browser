@@ -5,26 +5,23 @@ import process from "node:process";
 
 const require = createRequire(import.meta.url);
 
-/**
- * @typedef {object} InstallOptions
- * @property {string[]} browsers
- * @property {boolean} dryRun
- * @property {boolean} force
- * @property {boolean} help
- * @property {boolean} list
- * @property {boolean} noShell
- * @property {boolean} onlyShell
- * @property {boolean} withDeps
- *
- * @typedef {object} RunInstallOptions
- * @property {NodeJS.WriteStream} [stdout]
- * @property {NodeJS.WriteStream} [stderr]
- */
+export type InstallOptions = {
+  browsers: string[];
+  dryRun: boolean;
+  force: boolean;
+  help: boolean;
+  list: boolean;
+  noShell: boolean;
+  onlyShell: boolean;
+  withDeps: boolean;
+};
 
-/**
- * @returns {string}
- */
-export function installUsage() {
+export type RunInstallOptions = {
+  stderr?: NodeJS.WriteStream | undefined;
+  stdout?: NodeJS.WriteStream | undefined;
+};
+
+export function installUsage(): string {
   return `Usage:
   term-browser install [browser...] [options]
 
@@ -49,13 +46,8 @@ Examples:
 `;
 }
 
-/**
- * @param {string[]} argv
- * @returns {InstallOptions}
- */
-export function parseInstallArgs(argv) {
-  /** @type {InstallOptions} */
-  const options = {
+export function parseInstallArgs(argv: string[]): InstallOptions {
+  const options: InstallOptions = {
     browsers: [],
     dryRun: false,
     force: false,
@@ -102,11 +94,7 @@ export function parseInstallArgs(argv) {
   return options;
 }
 
-/**
- * @param {InstallOptions} options
- * @returns {string[]}
- */
-export function buildPlaywrightInstallArgs(options) {
+export function buildPlaywrightInstallArgs(options: InstallOptions): string[] {
   const args = ["install"];
   if (options.withDeps) args.push("--with-deps");
   if (options.dryRun) args.push("--dry-run");
@@ -120,22 +108,14 @@ export function buildPlaywrightInstallArgs(options) {
   return args;
 }
 
-/**
- * @returns {string}
- */
-export function playwrightCliPath() {
+export function playwrightCliPath(): string {
   return path.join(path.dirname(require.resolve("playwright-core/package.json")), "cli.js");
 }
 
-/**
- * @param {string[]} argv
- * @param {RunInstallOptions} [runOptions]
- * @returns {Promise<number>}
- */
 export async function runInstallCli(
-  argv,
-  { stdout = process.stdout, stderr = process.stderr } = {},
-) {
+  argv: string[],
+  { stdout = process.stdout, stderr = process.stderr }: RunInstallOptions = {},
+): Promise<number> {
   const options = parseInstallArgs(argv);
   if (options.help) {
     stdout.write(installUsage());
@@ -143,7 +123,7 @@ export async function runInstallCli(
   }
 
   const args = [playwrightCliPath(), ...buildPlaywrightInstallArgs(options)];
-  return await new Promise((resolve, reject) => {
+  return await new Promise<number>((resolve, reject) => {
     const child = spawn(process.execPath, args, {
       stdio: ["ignore", "inherit", "inherit"],
     });
