@@ -1,52 +1,43 @@
 import { isRecord, validateStringArrayProperty } from "../utils.js";
 
-/**
- * @typedef {'auto'|'kitty'|'iterm2'|'block'|'sixel'} RendererName
- */
+export type RendererName = "auto" | "kitty" | "iterm2" | "block" | "sixel";
 
-/**
- * @typedef {object} TerminalCellSize
- * @property {'auto'|'fixed'} mode
- * @property {number} width
- * @property {number} height
- */
+export type TerminalCellSize = {
+  height: number;
+  mode: "auto" | "fixed";
+  width: number;
+};
 
-/**
- * Parsed options for the main term-browser CLI.
- *
- * @typedef {object} TermBrowserOptions
- * @property {boolean|'auto'} altScreen
- * @property {string} browserChannel
- * @property {Record<string, unknown>} browserLaunchOptions
- * @property {string} browserPath
- * @property {string} playwrightPackage
- * @property {TerminalCellSize} cell
- * @property {boolean} clearEachFrame
- * @property {boolean|'auto'} console
- * @property {string} controlSocket
- * @property {number|undefined} cols
- * @property {number} deviceScaleFactor
- * @property {boolean} display
- * @property {number} frames
- * @property {boolean} headless
- * @property {boolean} help
- * @property {number} intervalMs
- * @property {number} keyScrollPixels
- * @property {string} locale
- * @property {string} profileDir
- * @property {RendererName} renderer
- * @property {number} reservedRows
- * @property {number|undefined} rows
- * @property {string} sessionName
- * @property {string} target
- * @property {string} timezone
- * @property {number} wheelScrollPixels
- */
+export type TermBrowserOptions = {
+  altScreen: boolean | "auto";
+  browserChannel: string;
+  browserLaunchOptions: Record<string, unknown>;
+  browserPath: string;
+  cell: TerminalCellSize;
+  clearEachFrame: boolean;
+  cols: number | undefined;
+  console: boolean | "auto";
+  controlSocket: string;
+  deviceScaleFactor: number;
+  display: boolean;
+  frames: number;
+  headless: boolean;
+  help: boolean;
+  intervalMs: number;
+  keyScrollPixels: number;
+  locale: string;
+  playwrightPackage: string;
+  profileDir: string;
+  renderer: RendererName;
+  reservedRows: number;
+  rows: number | undefined;
+  sessionName: string;
+  target: string;
+  timezone: string;
+  wheelScrollPixels: number;
+};
 
-/**
- * @returns {string}
- */
-export function usage() {
+export function usage(): string {
   return `Usage:
   term-browser <url-or-html-file> [options]
   term-browser install [browser...] [options]
@@ -112,18 +103,13 @@ Examples:
 `;
 }
 
-/**
- * @param {string[]} argv
- * @returns {TermBrowserOptions}
- */
-export function parseArgs(argv) {
+export function parseArgs(argv: string[]): TermBrowserOptions {
   const defaultBrowserPath = process.env.TERM_BROWSER_BROWSER_PATH || "";
   const defaultBrowserChannel =
     process.env.TERM_BROWSER_BROWSER_CHANNEL || (defaultBrowserPath ? "" : "chrome");
   let browserPathExplicit = Boolean(defaultBrowserPath);
   let browserChannelExplicit = Boolean(process.env.TERM_BROWSER_BROWSER_CHANNEL);
-  /** @type {TermBrowserOptions} */
-  const options = {
+  const options: TermBrowserOptions = {
     altScreen: "auto",
     browserChannel: defaultBrowserChannel,
     browserLaunchOptions: parseJsonObjectOption(
@@ -250,7 +236,7 @@ export function parseArgs(argv) {
         break;
       case "--renderer":
       case "-r":
-        options.renderer = /** @type {RendererName} */ (readValue(argv, index, arg).toLowerCase());
+        options.renderer = readValue(argv, index, arg).toLowerCase() as RendererName;
         index += 2;
         break;
       case "--session":
@@ -263,7 +249,7 @@ export function parseArgs(argv) {
         break;
       case "-p":
       case "--pixelation":
-        options.renderer = /** @type {RendererName} */ (readValue(argv, index, arg).toLowerCase());
+        options.renderer = readValue(argv, index, arg).toLowerCase() as RendererName;
         index += 2;
         break;
       case "--alt-screen":
@@ -332,26 +318,14 @@ export function parseArgs(argv) {
   return options;
 }
 
-/**
- * @param {string[]} argv
- * @param {number} index
- * @param {string} optionName
- * @returns {string}
- */
-function readValue(argv, index, optionName) {
+function readValue(argv: string[], index: number, optionName: string): string {
   if (index + 1 >= argv.length) {
     throw new Error(`${optionName} needs a value`);
   }
   return argv[index + 1];
 }
 
-/**
- * @param {string[]} argv
- * @param {number} index
- * @param {string} optionName
- * @returns {string}
- */
-function readNonEmptyValue(argv, index, optionName) {
+function readNonEmptyValue(argv: string[], index: number, optionName: string): string {
   const value = readValue(argv, index, optionName);
   if (!value.trim()) {
     throw new Error(`${optionName} must not be empty`);
@@ -359,16 +333,10 @@ function readNonEmptyValue(argv, index, optionName) {
   return value;
 }
 
-/**
- * @param {string} value
- * @param {string} optionName
- * @returns {Record<string, unknown>}
- */
-function parseJsonObjectOption(value, optionName) {
+function parseJsonObjectOption(value: string, optionName: string): Record<string, unknown> {
   if (!value) return {};
 
-  /** @type {unknown} */
-  let parsed;
+  let parsed: unknown;
   try {
     parsed = JSON.parse(value);
   } catch {
@@ -383,24 +351,14 @@ function parseJsonObjectOption(value, optionName) {
   return parsed;
 }
 
-/**
- * @param {TermBrowserOptions} options
- * @param {string} value
- * @returns {void}
- */
-function setTarget(options, value) {
+function setTarget(options: TermBrowserOptions, value: string): void {
   if (options.target) {
     throw new Error("only one url-or-html-file is supported");
   }
   options.target = value;
 }
 
-/**
- * @param {string} value
- * @param {string} [optionName]
- * @returns {number}
- */
-function parsePositiveNumber(value, optionName = "--interval") {
+function parsePositiveNumber(value: string, optionName = "--interval"): number {
   const number = Number(value);
   if (!Number.isFinite(number) || number <= 0) {
     throw new Error(`${optionName} must be a positive number`);
@@ -408,35 +366,21 @@ function parsePositiveNumber(value, optionName = "--interval") {
   return number;
 }
 
-/**
- * @param {string} value
- * @param {string} optionName
- * @returns {number}
- */
-function parsePositiveInteger(value, optionName) {
+function parsePositiveInteger(value: string, optionName: string): number {
   if (!/^[0-9]+$/.test(value) || Number.parseInt(value, 10) <= 0) {
     throw new Error(`${optionName} must be a positive integer`);
   }
   return Number.parseInt(value, 10);
 }
 
-/**
- * @param {string} value
- * @param {string} optionName
- * @returns {number}
- */
-function parseNonNegativeInteger(value, optionName) {
+function parseNonNegativeInteger(value: string, optionName: string): number {
   if (!/^[0-9]+$/.test(value)) {
     throw new Error(`${optionName} must be a non-negative integer`);
   }
   return Number.parseInt(value, 10);
 }
 
-/**
- * @param {string} value
- * @returns {TerminalCellSize}
- */
-function parseCell(value) {
+function parseCell(value: string): TerminalCellSize {
   if (value === "auto") {
     return { mode: "auto", width: 10, height: 20 };
   }

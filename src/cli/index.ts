@@ -886,7 +886,7 @@ function interruptibleDelay(
   setWake,
   { onTick = undefined, tickMs = HEADER_REDRAW_INTERVAL_MS } = {},
 ) {
-  return new Promise((resolve) => {
+  return new Promise<void>((resolve) => {
     let interval;
     const finish = () => {
       clearTimeout(timer);
