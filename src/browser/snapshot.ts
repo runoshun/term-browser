@@ -1,23 +1,24 @@
-/**
- * @typedef {object} SnapshotEvaluationOptions
- * @property {string} target Resolved snapshot root selector.
- * @property {number|undefined} depth Maximum DOM depth to visit.
- * @property {boolean} boxes Include element bounding boxes in the snapshot text.
- *
- * @typedef {object} SnapshotRef
- * @property {string} ref Snapshot reference emitted in text, such as "e1".
- * @property {string} selector Selector used to resolve the reference later.
- *
- * @typedef {object} SnapshotResult
- * @property {SnapshotRef[]} refs Element references collected during snapshot creation.
- * @property {string} text Rendered snapshot text.
- */
+export type SnapshotEvaluationOptions = {
+  boxes: boolean;
+  depth: number | undefined;
+  target: string;
+};
 
-/**
- * @param {SnapshotEvaluationOptions} options
- * @returns {SnapshotResult}
- */
-export function createSnapshot({ target, depth, boxes }) {
+export type SnapshotRef = {
+  ref: string;
+  selector: string;
+};
+
+export type SnapshotResult = {
+  refs: SnapshotRef[];
+  text: string;
+};
+
+export function createSnapshot({
+  target,
+  depth,
+  boxes,
+}: SnapshotEvaluationOptions): SnapshotResult {
   const root = target ? document.querySelector(target) : document.body || document.documentElement;
   if (!root) {
     return {
@@ -26,17 +27,17 @@ export function createSnapshot({ target, depth, boxes }) {
     };
   }
 
-  const refs = [];
-  const lines = [];
+  const refs: SnapshotRef[] = [];
+  const lines: string[] = [];
   const maxDepth = Number.isInteger(depth) && depth >= 0 ? depth : 8;
   let refIndex = 1;
 
-  const escapeCss = (value) => {
+  const escapeCss = (value: string): string => {
     if (globalThis.CSS?.escape) return globalThis.CSS.escape(value);
     return String(value).replace(/["\\#.:,[\]>+~*'=()\s]/g, "\\$&");
   };
 
-  const nthOfTypeIndex = (element) => {
+  const nthOfTypeIndex = (element: Element): number => {
     const parent = element.parentElement;
     if (!parent) return 0;
 
@@ -50,7 +51,7 @@ export function createSnapshot({ target, depth, boxes }) {
     return count > 1 ? index : 0;
   };
 
-  const selectorFor = (element) => {
+  const selectorFor = (element: Element): string => {
     if (element.id) return `#${escapeCss(element.id)}`;
     const parts = [];
     let current = element;
@@ -71,12 +72,12 @@ export function createSnapshot({ target, depth, boxes }) {
     return parts.join(" > ");
   };
 
-  const normalize = (value, limit = 100) =>
+  const normalize = (value: unknown, limit = 100): string =>
     String(value || "")
       .replace(/\s+/g, " ")
       .trim()
       .slice(0, limit);
-  const isVisible = (element) => {
+  const isVisible = (element: Element): boolean => {
     if (!(element instanceof Element)) return false;
     if (element === document.body || element === document.documentElement) return true;
     const style = getComputedStyle(element);
@@ -85,7 +86,7 @@ export function createSnapshot({ target, depth, boxes }) {
     return rect.width > 0 && rect.height > 0;
   };
 
-  const roleFor = (element) => {
+  const roleFor = (element: Element): string => {
     const explicit = normalize(element.getAttribute("role"), 40).split(" ")[0];
     if (explicit) return explicit;
     const tag = element.localName.toLowerCase();
@@ -106,7 +107,7 @@ export function createSnapshot({ target, depth, boxes }) {
     return "";
   };
 
-  const labelledByText = (element) => {
+  const labelledByText = (element: Element): string => {
     const id = element.getAttribute("aria-labelledby");
     if (!id) return "";
     return normalize(
@@ -117,21 +118,22 @@ export function createSnapshot({ target, depth, boxes }) {
     );
   };
 
-  const nameFor = (element) => {
+  const nameFor = (element: Element): string => {
     const tag = element.localName.toLowerCase();
+    const inputValue = element instanceof HTMLInputElement ? element.value : "";
     return normalize(
       element.getAttribute("aria-label") ||
         labelledByText(element) ||
         element.getAttribute("alt") ||
         element.getAttribute("title") ||
         element.getAttribute("placeholder") ||
-        (tag === "input" ? element.value : "") ||
-        element.innerText ||
+        (tag === "input" ? inputValue : "") ||
+        (element as HTMLElement).innerText ||
         element.textContent,
     );
   };
 
-  const interesting = (element, role, name) => {
+  const interesting = (element: Element, role: string, name: string): boolean => {
     if (!role) return false;
     if (["button", "link", "textbox", "checkbox", "radio", "combobox", "slider"].includes(role))
       return true;
@@ -139,7 +141,7 @@ export function createSnapshot({ target, depth, boxes }) {
     return element.hasAttribute("aria-label") || element.hasAttribute("aria-labelledby");
   };
 
-  const mayBeInteresting = (element, role) => {
+  const mayBeInteresting = (element: Element, role: string): boolean => {
     if (!role) return false;
     if (
       [
@@ -158,14 +160,14 @@ export function createSnapshot({ target, depth, boxes }) {
     return element.hasAttribute("aria-label") || element.hasAttribute("aria-labelledby");
   };
 
-  const attributesFor = (element, role) => {
-    const attrs = [];
+  const attributesFor = (element: Element, role: string): string[] => {
+    const attrs: string[] = [];
     if (role === "heading") {
       const level =
         element.localName.match(/^h([1-6])$/)?.[1] || element.getAttribute("aria-level");
       if (level) attrs.push(`level=${level}`);
     }
-    if ("disabled" in element && element.disabled) attrs.push("disabled=true");
+    if ("disabled" in element && Boolean(element.disabled)) attrs.push("disabled=true");
     if (element.getAttribute("aria-disabled") === "true") attrs.push("disabled=true");
     if ("checked" in element) attrs.push(`checked=${element.checked ? "true" : "false"}`);
     if ("value" in element && element.value && !["button", "checkbox", "radio"].includes(role)) {
@@ -180,7 +182,7 @@ export function createSnapshot({ target, depth, boxes }) {
     return attrs;
   };
 
-  const visit = (element, level) => {
+  const visit = (element: Element, level: number): void => {
     if (level > maxDepth || !isVisible(element)) return;
     const role = roleFor(element);
     const name = mayBeInteresting(element, role) ? nameFor(element) : "";
