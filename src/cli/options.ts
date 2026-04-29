@@ -26,6 +26,7 @@ export type TermBrowserOptions = {
   intervalMs: number;
   keyScrollPixels: number;
   locale: string;
+  navigationTimeoutMs: number;
   playwrightPackage: string;
   profileDir: string;
   renderer: RendererName;
@@ -63,6 +64,7 @@ Options:
   --headful                  Launch a visible browser window instead of headless.
   --locale <locale>          Browser locale. Default: system locale.
   --timezone <id>            Browser time zone. Default: system time zone.
+  --navigation-timeout <ms>  Navigation timeout. Default: 10000.
   --reserved-rows <count>    Rows kept for header/footer chrome. Default: 2.
   --wheel-scroll <pixels>    Pixels per terminal mouse wheel event. Default: 100.
   --key-scroll <pixels>      Pixels per j/k/h/l key scroll. Default: 240.
@@ -132,6 +134,10 @@ export function parseArgs(argv: string[]): TermBrowserOptions {
     intervalMs: 5000,
     keyScrollPixels: 240,
     locale: process.env.TERM_BROWSER_LOCALE || "",
+    navigationTimeoutMs: parsePositiveInteger(
+      process.env.TERM_BROWSER_NAVIGATION_TIMEOUT || "10000",
+      "TERM_BROWSER_NAVIGATION_TIMEOUT",
+    ),
     profileDir:
       process.env.TERM_BROWSER_PROFILE_DIR || "~/.local/share/term-browser/profiles/default",
     renderer: "auto",
@@ -215,6 +221,10 @@ export function parseArgs(argv: string[]): TermBrowserOptions {
         break;
       case "--timezone":
         options.timezone = readNonEmptyValue(argv, index, arg);
+        index += 2;
+        break;
+      case "--navigation-timeout":
+        options.navigationTimeoutMs = parsePositiveInteger(readValue(argv, index, arg), arg);
         index += 2;
         break;
       case "--reserved-rows":

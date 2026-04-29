@@ -9,11 +9,14 @@ import {
 import { createSnapshot } from "./snapshot.js";
 import { parsePointTarget } from "./target.js";
 
-export type BrowserRuntimeOptions = BrowserLaunchOptions;
+export type BrowserRuntimeOptions = BrowserLaunchOptions & {
+  navigationTimeoutMs?: number | undefined;
+};
 
 type BrowserRuntimeConfig = {
   cwd: string;
   launchConfig: BrowserLaunchConfig;
+  navigationTimeoutMs: number;
 };
 
 type LocalServerResponse = {
@@ -73,6 +76,7 @@ export async function createBrowserRuntime(
   return new BrowserRuntime({
     cwd,
     launchConfig: await createBrowserLaunchConfig(options, cwd),
+    navigationTimeoutMs: options.navigationTimeoutMs || 10000,
   });
 }
 
@@ -82,14 +86,16 @@ class BrowserRuntime implements BrowserRuntimePublicApi {
   private cwd: string;
   private launchConfig: BrowserLaunchConfig;
   private localServer: LocalServerResponse | undefined;
+  private navigationTimeoutMs: number;
   private page: Page | undefined;
   private snapshotRefs: Map<string, string>;
   private viewportSize: { height: number; width: number } | undefined;
   private zoom: number;
 
-  constructor({ cwd, launchConfig }: BrowserRuntimeConfig) {
+  constructor({ cwd, launchConfig, navigationTimeoutMs }: BrowserRuntimeConfig) {
     this.cwd = cwd;
     this.launchConfig = launchConfig;
+    this.navigationTimeoutMs = navigationTimeoutMs;
     this.browser = undefined;
     this.context = undefined;
     this.page = undefined;
@@ -117,7 +123,10 @@ class BrowserRuntime implements BrowserRuntimePublicApi {
     const resolved = await resolveAddress(address, this.cwd);
     const previousServer = this.localServer;
     try {
-      await this.page.goto(resolved.url, { waitUntil: "domcontentloaded", timeout: 30000 });
+      await this.page.goto(resolved.url, {
+        waitUntil: "commit",
+        timeout: this.navigationTimeoutMs,
+      });
       await this.applyZoom();
       this.localServer = resolved.server;
       await previousServer?.close();
@@ -411,21 +420,25 @@ class BrowserRuntime implements BrowserRuntimePublicApi {
    * @returns {Promise<void>}
    */
   async reload() {
-    await this.page.reload({ waitUntil: "domcontentloaded", timeout: 30000 });
+    await this.page.reload({ waitUntil: "commit", timeout: this.navigationTimeoutMs });
   }
 
   /**
    * @returns {Promise<void>}
    */
   async back() {
-    await this.page.goBack({ waitUntil: "domcontentloaded", timeout: 30000 }).catch(() => null);
+    await this.page
+      .goBack({ waitUntil: "commit", timeout: this.navigationTimeoutMs })
+      .catch(() => null);
   }
 
   /**
    * @returns {Promise<void>}
    */
   async forward() {
-    await this.page.goForward({ waitUntil: "domcontentloaded", timeout: 30000 }).catch(() => null);
+    await this.page
+      .goForward({ waitUntil: "commit", timeout: this.navigationTimeoutMs })
+      .catch(() => null);
   }
 
   /**

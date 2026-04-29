@@ -59,6 +59,7 @@ test("parseArgs handles smoke options", () => {
   assert.equal(options.deviceScaleFactor, 1);
   assert.equal(options.profileDir, "~/.local/share/term-browser/profiles/default");
   assert.equal(options.keyScrollPixels, 240);
+  assert.equal(options.navigationTimeoutMs, 10000);
   assert.equal(options.wheelScrollPixels, 100);
 });
 
@@ -93,6 +94,8 @@ test("parseArgs handles browser compatibility options", () => {
     "ja-JP",
     "--timezone",
     "Asia/Tokyo",
+    "--navigation-timeout",
+    "3000",
   ]);
   assert.equal(options.profileDir, ".term-browser/profile");
   assert.equal(options.browserChannel, "chrome");
@@ -101,6 +104,7 @@ test("parseArgs handles browser compatibility options", () => {
   assert.equal(options.headless, false);
   assert.equal(options.locale, "ja-JP");
   assert.equal(options.timezone, "Asia/Tokyo");
+  assert.equal(options.navigationTimeoutMs, 3000);
 });
 
 test("parseArgs rejects invalid browser launch options", () => {
