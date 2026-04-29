@@ -47,8 +47,8 @@ export {
 } from "../terminal/index.js";
 
 /**
- * @typedef {'auto' | 'kitty' | 'iterm2' | 'block' | 'sixel'} RendererOption
- * @typedef {'kitty' | 'iterm2' | 'block'} RendererName
+ * @typedef {'auto' | 'kitty' | 'iterm2' | 'block' | 'braille' | 'quadrant' | 'sixel'} RendererOption
+ * @typedef {'kitty' | 'iterm2' | 'block' | 'braille' | 'quadrant'} RendererName
  * @typedef {'none' | 'tmux'} KittyPassthrough
  * @typedef {'top' | 'bottom'} ScrollPosition
  * @typedef {'back' | 'forward' | 'address' | ''} HeaderAction
@@ -277,7 +277,9 @@ export async function runCli(argv) {
   }
 
   if (options.renderer === "sixel") {
-    throw new Error('renderer "sixel" is not supported yet. Use kitty, iterm2, or block.');
+    throw new Error(
+      'renderer "sixel" is not supported yet. Use kitty, iterm2, block, braille, or quadrant.',
+    );
   }
 
   const rendererName = options.renderer === "auto" ? detectRenderer() : options.renderer;

@@ -1,7 +1,7 @@
 import { spawnSync } from "node:child_process";
 import { randomInt } from "node:crypto";
 
-export type RendererName = "kitty" | "iterm2" | "block";
+export type RendererName = "kitty" | "iterm2" | "block" | "braille" | "quadrant";
 
 export type KittyPassthrough = "none" | "tmux";
 

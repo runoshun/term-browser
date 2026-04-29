@@ -44,7 +44,7 @@ import { errorMessage, fitText } from "../utils.js";
  * @property {number | undefined} [placementId]
  *
  * @typedef {object} Renderer
- * @property {'kitty' | 'iterm2' | 'block'} name
+ * @property {'kitty' | 'iterm2' | 'block' | 'braille' | 'quadrant'} name
  * @property {(pngBuffer: Buffer, options?: object) => Promise<string>} render
  *
  * @typedef {object} BrowserRuntime
@@ -67,7 +67,7 @@ import { errorMessage, fitText } from "../utils.js";
  * @property {boolean} loading
  * @property {string} output
  * @property {string} pageUrl
- * @property {'kitty' | 'iterm2' | 'block'} renderer
+ * @property {'kitty' | 'iterm2' | 'block' | 'braille' | 'quadrant'} renderer
  * @property {number} screenshotBytes
  * @property {string} status
  */

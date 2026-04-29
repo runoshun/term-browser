@@ -1,6 +1,6 @@
 import { isRecord, validateStringArrayProperty } from "../utils.js";
 
-export type RendererName = "auto" | "kitty" | "iterm2" | "block" | "sixel";
+export type RendererName = "auto" | "kitty" | "iterm2" | "block" | "braille" | "quadrant" | "sixel";
 
 export type TerminalCellSize = {
   height: number;
@@ -66,7 +66,8 @@ Options:
   --reserved-rows <count>    Rows kept for header/footer chrome. Default: 2.
   --wheel-scroll <pixels>    Pixels per terminal mouse wheel event. Default: 100.
   --key-scroll <pixels>      Pixels per j/k/h/l key scroll. Default: 240.
-  --renderer <name>          auto, kitty, iterm2, block, or sixel. Default: auto.
+  --renderer <name>          auto, kitty, iterm2, block, braille, quadrant, or sixel.
+                             Default: auto.
   --session <name>           term-browser control session name. Default: term-browser.
   --control-socket <path>    Override the control socket path.
   --alt-screen               Render in the terminal alternate screen.
@@ -293,9 +294,17 @@ export function parseArgs(argv: string[]): TermBrowserOptions {
     }
   }
 
-  const allowedRenderers = new Set(["auto", "kitty", "iterm2", "block", "sixel"]);
+  const allowedRenderers = new Set([
+    "auto",
+    "kitty",
+    "iterm2",
+    "block",
+    "braille",
+    "quadrant",
+    "sixel",
+  ]);
   if (!allowedRenderers.has(options.renderer)) {
-    throw new Error("--renderer must be auto, kitty, iterm2, block, or sixel");
+    throw new Error("--renderer must be auto, kitty, iterm2, block, braille, quadrant, or sixel");
   }
 
   if (!options.sessionName.trim()) {

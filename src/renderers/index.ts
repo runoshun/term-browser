@@ -1,6 +1,8 @@
+import { renderBraille } from "./braille.js";
 import { renderBlock } from "./block.js";
 import { renderIterm2 } from "./iterm2.js";
 import { renderKitty, renderKittyCleanup } from "./kitty.js";
+import { renderQuadrant } from "./quadrant.js";
 
 export type RendererPassthrough = "none" | "tmux";
 
@@ -26,9 +28,11 @@ export type Renderer = {
 };
 
 export const renderers = new Map<string, Renderer>([
+  ["braille", { name: "braille", render: renderBraille }],
   ["block", { name: "block", render: renderBlock }],
   ["iterm2", { name: "iterm2", render: renderIterm2 }],
   ["kitty", { name: "kitty", cleanup: renderKittyCleanup, render: renderKitty }],
+  ["quadrant", { name: "quadrant", render: renderQuadrant }],
 ]);
 
 export function createRenderer(name: string): Renderer {

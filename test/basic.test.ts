@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import pngjs from "pngjs";
 import {
   browserPointFromMouse,
   browserKeyForTerminalInput,
@@ -30,9 +31,13 @@ import {
   parseInstallArgs,
 } from "../src/browser/index.js";
 import { parseArgs } from "../src/cli/options.js";
+import { renderBraille } from "../src/renderers/braille.js";
 import { renderIterm2 } from "../src/renderers/iterm2.js";
 import { renderKitty, renderKittyCleanup } from "../src/renderers/kitty.js";
+import { renderQuadrant } from "../src/renderers/quadrant.js";
 import { measuredCellSize, TerminalSession } from "../src/terminal/index.js";
+
+const { PNG } = pngjs;
 
 test("parseArgs handles smoke options", () => {
   const options = parseArgs([
@@ -354,6 +359,11 @@ test("parseArgs rejects sixel later but accepts it as a renderer option", () => 
   assert.equal(options.renderer, "sixel");
 });
 
+test("parseArgs accepts text fallback renderers", () => {
+  assert.equal(parseArgs(["https://example.com", "--renderer", "braille"]).renderer, "braille");
+  assert.equal(parseArgs(["https://example.com", "--renderer", "quadrant"]).renderer, "quadrant");
+});
+
 test("renderer escape output is generated from a buffer", async () => {
   const buffer = Buffer.from("not-a-real-png");
   assert.match(
@@ -363,6 +373,24 @@ test("renderer escape output is generated from a buffer", async () => {
   assert.match(
     await renderIterm2(buffer, { cols: 80, rows: 20 }),
     /^\x1b]1337;File=inline=1;width=80;height=20;/,
+  );
+});
+
+test("text fallback renderers generate higher-density glyph output", async () => {
+  const png = tinyRgbaPng([
+    [255, 255, 255, 255],
+    [0, 0, 0, 255],
+    [0, 0, 0, 255],
+    [255, 255, 255, 255],
+  ]);
+
+  assert.match(
+    await renderBraille(png, { cols: 1, rows: 1 }),
+    /\x1b\[38;2;255;255;255m⢣\x1b\[0m\n/,
+  );
+  assert.match(
+    await renderQuadrant(png, { cols: 1, rows: 1 }),
+    /\x1b\[38;2;255;255;255m\x1b\[48;2;0;0;0m▚\x1b\[0m\n/,
   );
 });
 
@@ -714,4 +742,16 @@ function fakeCommandRuntime(calls) {
 
 function stripAnsi(value) {
   return value.replace(/\x1b\[[0-9;]*m/g, "");
+}
+
+function tinyRgbaPng(pixels: Array<[number, number, number, number]>): Buffer {
+  const png = new PNG({ height: 2, width: 2 });
+  for (let index = 0; index < pixels.length; index += 1) {
+    const [r, g, b, a] = pixels[index];
+    png.data[index * 4] = r;
+    png.data[index * 4 + 1] = g;
+    png.data[index * 4 + 2] = b;
+    png.data[index * 4 + 3] = a;
+  }
+  return PNG.sync.write(png);
 }
