@@ -1,72 +1,74 @@
+import type { Browser, BrowserContext, Page } from "playwright-core";
 import { resolveAddress } from "./address.js";
-import { createBrowserLaunchConfig, launchBrowser } from "./launch.js";
+import {
+  createBrowserLaunchConfig,
+  launchBrowser,
+  type BrowserLaunchConfig,
+  type BrowserLaunchOptions,
+} from "./launch.js";
 import { createSnapshot } from "./snapshot.js";
 import { parsePointTarget } from "./target.js";
 
-/**
- * @typedef {import('./launch.js').BrowserLaunchOptions} BrowserRuntimeOptions
- * @typedef {import('./launch.js').BrowserLaunchConfig} BrowserLaunchConfig
- *
- * @typedef {object} BrowserRuntimeConfig
- * @property {string} cwd Directory used to resolve local file addresses.
- * @property {BrowserLaunchConfig} launchConfig Browser startup configuration.
- *
- * @typedef {object} LocalServerResponse
- * @property {string} origin Local HTTP origin used to serve a file directory.
- * @property {() => Promise<void>} close Stops the local HTTP server.
- *
- * @typedef {object} SnapshotOptions
- * @property {string} [target=''] Snapshot root as a snapshot ref or selector.
- * @property {number|undefined} [depth] Maximum DOM depth to visit.
- * @property {boolean} [boxes=false] Include element bounding boxes in the snapshot text.
- *
- * @typedef {string} TargetInput Snapshot ref, selector, or coordinate target.
- *
- * @typedef {object} FillOptions
- * @property {boolean} [submit=false] Press Enter after filling the target.
- *
- * @typedef {'left'|'right'|'middle'} MouseButton
- * @typedef {'top'|'bottom'} ScrollPosition
- *
- * @typedef {object} BrowserRuntimePublicApi
- * @property {() => Promise<void>} start
- * @property {(address: string) => Promise<void>} navigate
- * @property {(width: number, height: number) => Promise<void>} resize
- * @property {() => Promise<Buffer>} screenshot
- * @property {() => Promise<boolean>} isLoading
- * @property {(delta: number) => Promise<number>} zoomBy
- * @property {() => Promise<number>} resetZoom
- * @property {(value: number) => Promise<number>} setZoom
- * @property {(deltaY: number) => Promise<void>} scroll
- * @property {(deltaX: number, deltaY: number) => Promise<void>} scrollBy
- * @property {(position: ScrollPosition) => Promise<void>} scrollTo
- * @property {(x: number, y: number) => Promise<void>} click
- * @property {(target: TargetInput, button?: MouseButton) => Promise<void>} clickTarget
- * @property {(target: TargetInput, button?: MouseButton) => Promise<void>} dblclickTarget
- * @property {(target: TargetInput) => Promise<void>} hoverTarget
- * @property {(target: TargetInput, text: string, options?: FillOptions) => Promise<void>} fillTarget
- * @property {(text: string) => Promise<void>} typeText
- * @property {(key: string) => Promise<void>} press
- * @property {(target: TargetInput) => Promise<void>} checkTarget
- * @property {(target: TargetInput) => Promise<void>} uncheckTarget
- * @property {(target: TargetInput, value: string|string[]) => Promise<void>} selectTarget
- * @property {(expression: string, target?: TargetInput) => Promise<unknown>} evaluateTarget
- * @property {(source: string) => Promise<unknown>} runCode
- * @property {(options?: SnapshotOptions) => Promise<string>} snapshot
- * @property {(target: TargetInput) => string} resolveTarget
- * @property {() => Promise<void>} reload
- * @property {() => Promise<void>} back
- * @property {() => Promise<void>} forward
- * @property {(expression: string) => Promise<unknown>} evaluate
- * @property {() => string} currentUrl
- * @property {() => Promise<void>} close
- */
+export type BrowserRuntimeOptions = BrowserLaunchOptions;
 
-/**
- * @param {BrowserRuntimeOptions} [options]
- * @returns {Promise<BrowserRuntimePublicApi>}
- */
-export async function createBrowserRuntime(options = {}) {
+type BrowserRuntimeConfig = {
+  cwd: string;
+  launchConfig: BrowserLaunchConfig;
+};
+
+type LocalServerResponse = {
+  close: () => Promise<void>;
+  origin: string;
+};
+
+type SnapshotOptions = {
+  boxes?: boolean | undefined;
+  depth?: number | undefined;
+  target?: string | undefined;
+};
+
+type TargetInput = string;
+type FillOptions = { submit?: boolean | undefined };
+type MouseButton = "left" | "right" | "middle";
+type ScrollPosition = "top" | "bottom";
+
+export interface BrowserRuntimePublicApi {
+  back(): Promise<void>;
+  checkTarget(target: TargetInput): Promise<void>;
+  click(x: number, y: number): Promise<void>;
+  clickTarget(target: TargetInput, button?: MouseButton): Promise<void>;
+  close(): Promise<void>;
+  currentUrl(): string;
+  dblclickTarget(target: TargetInput, button?: MouseButton): Promise<void>;
+  evaluate(expression: string): Promise<unknown>;
+  evaluateTarget(expression: string, target?: TargetInput): Promise<unknown>;
+  fillTarget(target: TargetInput, text: string, options?: FillOptions): Promise<void>;
+  forward(): Promise<void>;
+  hoverTarget(target: TargetInput): Promise<void>;
+  isLoading(): Promise<boolean>;
+  navigate(address: string): Promise<void>;
+  press(key: string): Promise<void>;
+  reload(): Promise<void>;
+  resetZoom(): Promise<number>;
+  resize(width: number, height: number): Promise<void>;
+  resolveTarget(target: TargetInput): string;
+  runCode(source: string): Promise<unknown>;
+  screenshot(): Promise<Buffer>;
+  scroll(deltaY: number): Promise<void>;
+  scrollBy(deltaX: number, deltaY: number): Promise<void>;
+  scrollTo(position: ScrollPosition): Promise<void>;
+  selectTarget(target: TargetInput, value: string | string[]): Promise<void>;
+  setZoom(value: number): Promise<number>;
+  snapshot(options?: SnapshotOptions): Promise<string>;
+  start(): Promise<void>;
+  typeText(text: string): Promise<void>;
+  uncheckTarget(target: TargetInput): Promise<void>;
+  zoomBy(delta: number): Promise<number>;
+}
+
+export async function createBrowserRuntime(
+  options: BrowserRuntimeOptions = {},
+): Promise<BrowserRuntimePublicApi> {
   const cwd = process.cwd();
   return new BrowserRuntime({
     cwd,
@@ -74,28 +76,26 @@ export async function createBrowserRuntime(options = {}) {
   });
 }
 
-class BrowserRuntime {
-  /**
-   * @param {BrowserRuntimeConfig} config
-   */
-  constructor({ cwd, launchConfig }) {
-    /** @type {string} */
+class BrowserRuntime implements BrowserRuntimePublicApi {
+  private browser: Browser | undefined;
+  private context: BrowserContext | undefined;
+  private cwd: string;
+  private launchConfig: BrowserLaunchConfig;
+  private localServer: LocalServerResponse | undefined;
+  private page: Page | undefined;
+  private snapshotRefs: Map<string, string>;
+  private viewportSize: { height: number; width: number } | undefined;
+  private zoom: number;
+
+  constructor({ cwd, launchConfig }: BrowserRuntimeConfig) {
     this.cwd = cwd;
-    /** @type {BrowserLaunchConfig} */
     this.launchConfig = launchConfig;
-    /** @type {import('playwright-core').Browser|undefined} */
     this.browser = undefined;
-    /** @type {import('playwright-core').BrowserContext|undefined} */
     this.context = undefined;
-    /** @type {import('playwright-core').Page|undefined} */
     this.page = undefined;
-    /** @type {LocalServerResponse|undefined} */
     this.localServer = undefined;
-    /** @type {Map<string, string>} */
     this.snapshotRefs = new Map();
-    /** @type {number} */
     this.zoom = 1;
-    /** @type {{ width: number, height: number } | undefined} */
     this.viewportSize = undefined;
   }
 
@@ -249,7 +249,7 @@ class BrowserRuntime {
    * @param {MouseButton} [button]
    * @returns {Promise<void>}
    */
-  async clickTarget(target, button = "left") {
+  async clickTarget(target: TargetInput, button: MouseButton = "left") {
     const point = parsePointTarget(target);
     if (point) {
       await this.page.mouse.click(point.x, point.y, { button });
@@ -264,7 +264,7 @@ class BrowserRuntime {
    * @param {MouseButton} [button]
    * @returns {Promise<void>}
    */
-  async dblclickTarget(target, button = "left") {
+  async dblclickTarget(target: TargetInput, button: MouseButton = "left") {
     const point = parsePointTarget(target);
     if (point) {
       await this.page.mouse.dblclick(point.x, point.y, { button });
@@ -456,8 +456,8 @@ class BrowserRuntime {
   async waitForRenderReady() {
     await this.page.evaluate(
       () =>
-        new Promise((resolve) => {
-          requestAnimationFrame(() => requestAnimationFrame(resolve));
+        new Promise<void>((resolve) => {
+          requestAnimationFrame(() => requestAnimationFrame(() => resolve()));
         }),
     );
   }
@@ -468,7 +468,7 @@ class BrowserRuntime {
   async waitForScrollStable() {
     await this.page.evaluate(
       () =>
-        new Promise((resolve) => {
+        new Promise<void>((resolve) => {
           const position = () => {
             const scroller = document.scrollingElement || document.documentElement;
             return `${scroller.scrollLeft},${scroller.scrollTop}`;
@@ -505,7 +505,7 @@ class BrowserRuntime {
  * @param {number} value
  * @returns {number}
  */
-function clampZoom(value) {
+function clampZoom(value: number): number {
   return Math.min(3, Math.max(0.25, Math.round(value * 100) / 100));
 }
 
@@ -516,9 +516,9 @@ function clampZoom(value) {
  * @param {string} message
  * @returns {Promise<T>}
  */
-function withTimeout(promise, timeoutMs, message) {
-  let timer;
-  const timeout = new Promise((_, reject) => {
+function withTimeout<T>(promise: Promise<T>, timeoutMs: number, message: string): Promise<T> {
+  let timer: NodeJS.Timeout;
+  const timeout = new Promise<never>((_, reject) => {
     timer = setTimeout(() => reject(new Error(message)), timeoutMs);
   });
   return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
