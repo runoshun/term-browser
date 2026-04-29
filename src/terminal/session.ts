@@ -2,6 +2,110 @@ import { openSync } from "node:fs";
 import tty from "node:tty";
 import { toPositiveInteger } from "../utils.js";
 
+export type TerminalInput = {
+  destroy?: (() => void) | undefined;
+  isTTY?: boolean | undefined;
+  off?: ((event: string, listener: (chunk: Buffer | string) => void) => unknown) | undefined;
+  on?: ((event: string, listener: (chunk: Buffer | string) => void) => unknown) | undefined;
+  resume?: (() => void) | undefined;
+  setRawMode?: ((enabled: boolean) => void) | undefined;
+};
+
+export type TerminalOutput = {
+  columns?: number | undefined;
+  isTTY?: boolean | undefined;
+  rows?: number | undefined;
+  write: (value: string) => unknown;
+};
+
+export type TerminalSessionOptions = {
+  altScreen?: boolean | "auto" | undefined;
+  clearEachFrame?: boolean | undefined;
+  console?: boolean | "auto" | undefined;
+  display?: boolean | undefined;
+  frames?: number | undefined;
+  input: TerminalInput;
+  output: TerminalOutput;
+};
+
+export type TerminalCellOptions = {
+  height?: number | undefined;
+  mode?: string | undefined;
+  width?: number | undefined;
+};
+
+export type TerminalLayoutOptions = {
+  cell: TerminalCellOptions;
+  cols?: number | undefined;
+  reservedRows: number;
+  rows?: number | undefined;
+};
+
+export type TerminalLayout = {
+  cellHeight: number;
+  cellPixelRatio: number;
+  cellWidth: number;
+  cols: number;
+  footerRows: number;
+  headerRows: number;
+  imageRows: number;
+  imageTop: number;
+  rows: number;
+  viewportHeight: number;
+  viewportWidth: number;
+};
+
+export type TerminalPixelSize = {
+  height: number;
+  width: number;
+};
+
+export type MeasuredCellSize = {
+  height: number;
+  physicalHeight?: number | undefined;
+  physicalWidth?: number | undefined;
+  pixelRatio?: number | undefined;
+  width: number;
+};
+
+export type MeasuredCellSizeOptions = {
+  cols: number;
+  fallbackHeight?: number | undefined;
+  fallbackWidth?: number | undefined;
+  height: number;
+  rows: number;
+  width: number;
+};
+
+type TerminalMouseAction = "press" | "release" | "drag" | "wheel";
+type TerminalMouseButton = "left" | "middle" | "right" | "none" | "wheelUp" | "wheelDown" | "wheel";
+
+export type TerminalMouseEvent = {
+  action: TerminalMouseAction;
+  button: TerminalMouseButton;
+  rawButton: number;
+  type: "mouse";
+  x: number;
+  y: number;
+};
+
+export type TerminalInputEvent = string | TerminalMouseEvent;
+
+type PendingKeyRead = {
+  resolve: (value: TerminalInputEvent) => void;
+  timer: ReturnType<typeof setTimeout>;
+};
+
+type ParsedMouseInput = {
+  event: TerminalMouseEvent;
+  length: number;
+};
+
+type ParsedTerminalKeyInput = {
+  event: string;
+  length: number;
+};
+
 /**
  * @typedef {object} TerminalInput
  * @property {boolean} [isTTY]
@@ -127,10 +231,37 @@ import { toPositiveInteger } from "../utils.js";
  */
 
 export class TerminalSession {
+  activeInput: TerminalInput | undefined;
+  altScreen: boolean | "auto" | undefined;
+  altScreenActive: boolean;
+  clearEachFrame: boolean | undefined;
+  console: boolean | "auto" | undefined;
+  display: boolean | undefined;
+  frames: number | undefined;
+  input: TerminalInput;
+  inputBuffer: string;
+  keyQueue: TerminalInputEvent[];
+  measuredCell: MeasuredCellSize | undefined;
+  mouseTrackingActive: boolean;
+  onData: (chunk: Buffer | string) => void;
+  output: TerminalOutput;
+  pendingReads: PendingKeyRead[];
+  rawModeActive: boolean;
+  terminalStarted: boolean;
+  width: number;
+
   /**
    * @param {TerminalSessionOptions} options Session configuration.
    */
-  constructor({ altScreen, clearEachFrame, console, display, frames, input, output }) {
+  constructor({
+    altScreen,
+    clearEachFrame,
+    console,
+    display,
+    frames,
+    input,
+    output,
+  }: TerminalSessionOptions) {
     this.altScreen = altScreen;
     this.clearEachFrame = clearEachFrame;
     this.console = console;
@@ -256,7 +387,13 @@ export class TerminalSession {
    * @param {{ cell?: TerminalCellOptions, timeoutMs?: number }} [options] Cell detection options.
    * @returns {Promise<MeasuredCellSize | undefined>} Measured cell size, when the terminal replies in time.
    */
-  async detectCellSize({ cell, timeoutMs = 120 } = {}) {
+  async detectCellSize({
+    cell,
+    timeoutMs = 120,
+  }: {
+    cell?: TerminalCellOptions | undefined;
+    timeoutMs?: number | undefined;
+  } = {}): Promise<MeasuredCellSize | undefined> {
     if (cell?.mode !== "auto" || !this.isTerminalDisplay || !this.activeInput) return undefined;
 
     const rows = toPositiveInteger(this.output.rows) || toPositiveInteger(process.env.LINES);
@@ -281,7 +418,7 @@ export class TerminalSession {
    * @param {number} timeoutMs Timeout for the terminal pixel-size query.
    * @returns {Promise<TerminalPixelSize | undefined>} Terminal text-area dimensions.
    */
-  async queryTextAreaPixels(timeoutMs) {
+  async queryTextAreaPixels(timeoutMs: number): Promise<TerminalPixelSize | undefined> {
     const input = this.activeInput;
     const mouseWasActive = this.mouseTrackingActive;
     this.disableMouseTracking();
@@ -292,9 +429,9 @@ export class TerminalSession {
     let timer;
     let onData;
     try {
-      return await new Promise((resolve) => {
+      return await new Promise<TerminalPixelSize | undefined>((resolve) => {
         let buffer = "";
-        const finish = (value) => {
+        const finish = (value: TerminalPixelSize | undefined) => {
           clearTimeout(timer);
           input.off("data", onData);
           resolve(value);
@@ -331,7 +468,12 @@ export class TerminalSession {
    * @param {Partial<TerminalLayout>} [layout] Layout returned by {@link TerminalSession#layout}.
    * @returns {void}
    */
-  render(imageOutput, header, footer, layout = {}) {
+  render(
+    imageOutput: string,
+    header: string,
+    footer: string,
+    layout: Partial<TerminalLayout> = {},
+  ): void {
     if (!this.isTerminalDisplay) return;
     const headerRows = toPositiveInteger(layout.headerRows);
     const footerRows = toPositiveInteger(layout.footerRows);
@@ -359,7 +501,7 @@ export class TerminalSession {
    * @param {Partial<TerminalLayout>} [layout] Layout returned by {@link TerminalSession#layout}.
    * @returns {void}
    */
-  renderHeader(header, layout = {}) {
+  renderHeader(header: string, layout: Partial<TerminalLayout> = {}): void {
     if (!this.isTerminalDisplay) return;
     const headerRows = toPositiveInteger(layout.headerRows);
     if (headerRows <= 0) return;
@@ -370,11 +512,11 @@ export class TerminalSession {
    * @param {number} timeoutMs Maximum wait for one input event.
    * @returns {Promise<TerminalInputEvent>} Next queued or live input event; empty string on timeout.
    */
-  readKey(timeoutMs) {
+  readKey(timeoutMs: number): Promise<TerminalInputEvent> {
     if (this.keyQueue.length > 0) {
-      return Promise.resolve(this.keyQueue.shift());
+      return Promise.resolve(this.keyQueue.shift() || "");
     }
-    return new Promise((resolve) => {
+    return new Promise<TerminalInputEvent>((resolve) => {
       const timer = setTimeout(() => {
         this.pendingReads = this.pendingReads.filter((entry) => entry.resolve !== resolve);
         resolve("");
@@ -491,7 +633,7 @@ function stripTrailingLineFeed(value) {
  * @param {string} text Buffered terminal input.
  * @returns {ParsedMouseInput | undefined} Decoded mouse event and consumed length.
  */
-function parseSgrMouse(text) {
+function parseSgrMouse(text: string): ParsedMouseInput | undefined {
   const match = text.match(/^\x1b\[<(\d+);(\d+);(\d+)([mM])/);
   if (!match) return undefined;
 
@@ -503,12 +645,10 @@ function parseSgrMouse(text) {
   const drag = (code & 32) !== 0;
   const wheel = (code & 64) !== 0;
 
-  /** @type {TerminalMouseButton} */
-  let button = /** @type {TerminalMouseButton} */ (
-    ["left", "middle", "right", "none"][lowButton] || "none"
-  );
-  /** @type {TerminalMouseAction} */
-  let action = final === "m" || lowButton === 3 ? "release" : drag ? "drag" : "press";
+  const buttons: TerminalMouseButton[] = ["left", "middle", "right", "none"];
+  let button: TerminalMouseButton = buttons[lowButton] || "none";
+  let action: TerminalMouseAction =
+    final === "m" || lowButton === 3 ? "release" : drag ? "drag" : "press";
   if (wheel) {
     button = lowButton === 0 ? "wheelUp" : lowButton === 1 ? "wheelDown" : "wheel";
     action = "wheel";
@@ -531,7 +671,7 @@ function parseSgrMouse(text) {
  * @param {string} text Buffered terminal input.
  * @returns {boolean} Whether the text may become an SGR mouse sequence.
  */
-function isPotentialSgrMousePrefix(text) {
+function isPotentialSgrMousePrefix(text: string): boolean {
   if (text === "\x1b") return false;
   return /^\x1b(?:\[|\[<\d*(?:;\d*){0,2})?$/.test(text);
 }
@@ -558,7 +698,7 @@ const TERMINAL_KEY_SEQUENCES = new Map([
  * @param {string} text Buffered terminal input.
  * @returns {ParsedTerminalKeyInput | undefined} Decoded key event and consumed length.
  */
-function parseTerminalKey(text) {
+function parseTerminalKey(text: string): ParsedTerminalKeyInput | undefined {
   for (const [sequence, event] of TERMINAL_KEY_SEQUENCES) {
     if (text.startsWith(sequence)) {
       return { event, length: sequence.length };
@@ -571,7 +711,7 @@ function parseTerminalKey(text) {
  * @param {string} text Buffered terminal input.
  * @returns {boolean} Whether the text may become a supported terminal key sequence.
  */
-function isPotentialTerminalKeyPrefix(text) {
+function isPotentialTerminalKeyPrefix(text: string): boolean {
   if (text === "\x1b") return false;
   for (const sequence of TERMINAL_KEY_SEQUENCES.keys()) {
     if (sequence.startsWith(text)) return true;
