@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"bytes"
 	"testing"
 	"time"
 )
@@ -66,6 +67,15 @@ func TestShouldUseInteractiveRequiresTerminal(t *testing.T) {
 	options.Console = false
 	if shouldUseInteractive(options, true) {
 		t.Fatal("expected --no-console to be non-interactive")
+	}
+}
+
+func TestWriteDisplayUsesCRLFWhenInteractive(t *testing.T) {
+	var output bytes.Buffer
+	application := app{interactive: true, stdout: &output}
+	application.writeDisplay("a\nb\n")
+	if output.String() != "a\r\nb\r\n" {
+		t.Fatalf("unexpected raw-mode output %q", output.String())
 	}
 }
 

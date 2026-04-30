@@ -240,14 +240,14 @@ func sampleX(bounds image.Rectangle, x, width int) int {
 	if width <= 1 {
 		return bounds.Min.X
 	}
-	return bounds.Min.X + clamp((x*(bounds.Dx()-1))/(width-1), 0, bounds.Dx()-1)
+	return bounds.Min.X + clamp(int((float64(x)+0.5)/float64(width)*float64(bounds.Dx())), 0, bounds.Dx()-1)
 }
 
 func sampleY(bounds image.Rectangle, y, height int) int {
 	if height <= 1 {
 		return bounds.Min.Y
 	}
-	return bounds.Min.Y + clamp((y*(bounds.Dy()-1))/(height-1), 0, bounds.Dy()-1)
+	return bounds.Min.Y + clamp(int((float64(y)+0.5)/float64(height)*float64(bounds.Dy())), 0, bounds.Dy()-1)
 }
 
 func clamp(value, min, max int) int {
