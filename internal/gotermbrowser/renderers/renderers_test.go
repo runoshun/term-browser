@@ -44,23 +44,52 @@ func TestImageRenderersProduceEscapeSequences(t *testing.T) {
 }
 
 func TestKittyRendererUsesPlacementAndCleanup(t *testing.T) {
+	t.Setenv("TMUX", "")
 	renderer, err := New("kitty")
 	if err != nil {
 		t.Fatal(err)
 	}
-	state := &State{}
+	state := &State{ImageID: 42, PlacementID: 9}
 	output, err := renderer.Render(testPNG(t), Options{Cols: 12, Rows: 3}, state)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(output, "c=12,r=3") {
-		t.Fatalf("expected kitty placement dimensions, got %q", output[:min(len(output), 80)])
+	if !strings.Contains(output, "\x1b_Ga=T,f=100,t=d,z=-1,i=42,p=9,q=2,c=12,r=3,C=1,m=0;") {
+		t.Fatalf("expected kitty direct placement prefix, got %q", output[:min(len(output), 120)])
 	}
-	if !strings.HasSuffix(output, "\n\n\n") {
+	if !strings.HasSuffix(output, "\x1b[2B\n") {
 		t.Fatal("expected kitty renderer to advance rows after image")
 	}
-	if cleanup := renderer.Cleanup(state); !strings.Contains(cleanup, "a=d") {
+	if cleanup := renderer.Cleanup(state); cleanup != "\x1b_Ga=d,d=I,i=42,q=2\x1b\\" {
 		t.Fatalf("expected cleanup delete action, got %q", cleanup)
+	}
+}
+
+func TestKittyRendererUsesTmuxPlaceholders(t *testing.T) {
+	t.Setenv("TMUX", "/tmp/tmux-test")
+	renderer, err := New("kitty")
+	if err != nil {
+		t.Fatal(err)
+	}
+	state := &State{ImageID: 42, PlacementID: 7}
+	output, err := renderer.Render(testPNG(t), Options{Cols: 4, Rows: 2}, state)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.HasPrefix(output, "\x1bPtmux;\x1b\x1b_G") {
+		t.Fatalf("expected kitty command to use tmux passthrough, got %q", output[:min(len(output), 80)])
+	}
+	if !strings.Contains(output, "U=1,c=4,r=2") {
+		t.Fatalf("expected kitty unicode placeholder layout, got %q", output[:min(len(output), 160)])
+	}
+	if !strings.Contains(output, string(rune(0x10eeee))) {
+		t.Fatal("expected kitty placeholder cells")
+	}
+	if !strings.Contains(output, "a=d,d=I,i=42,q=2") {
+		t.Fatal("expected previous kitty image cleanup")
+	}
+	if state.ImageID == 42 || state.CleanupImageID != 42 {
+		t.Fatalf("expected tmux render to rotate image ids, got image=%d cleanup=%d", state.ImageID, state.CleanupImageID)
 	}
 }
 
