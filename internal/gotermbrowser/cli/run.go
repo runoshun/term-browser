@@ -108,6 +108,7 @@ func (a *app) loop() error {
 			if !ok {
 				return nil
 			}
+			wasAddressEditing := a.addressEdit != nil && input.Mouse == nil
 			quit, err := a.handleInput(input)
 			if err != nil {
 				a.lastMessage = "error: " + err.Error()
@@ -115,11 +116,19 @@ func (a *app) loop() error {
 			if quit {
 				return nil
 			}
+			if err == nil && wasAddressEditing && a.addressEdit != nil {
+				a.renderHeaderOnly()
+				continue
+			}
 			if err := a.renderFrame(frame); err != nil {
 				return err
 			}
 			frame++
 		case <-ticker.C:
+			if a.interactive && a.addressEdit != nil {
+				a.renderHeaderOnly()
+				continue
+			}
 			if err := a.renderFrame(frame); err != nil {
 				return err
 			}
@@ -164,6 +173,15 @@ func (a *app) renderFrame(frame int) error {
 	a.writeDisplayFinalLine(terminal.Footer(a.lastMessage, a.addressEdit != nil, a.inputMode, layout.Cols))
 	a.lastMessage = ""
 	return nil
+}
+
+func (a *app) renderHeaderOnly() {
+	if !a.interactive || !a.options.Display {
+		return
+	}
+	layout := a.layout()
+	header := terminal.Header("", false, layout.Cols, a.addressEdit)
+	_, _ = fmt.Fprintf(a.stdout, "\x1b[1;1H\x1b[2K%s", header)
 }
 
 func (a *app) writeDisplay(value string) {

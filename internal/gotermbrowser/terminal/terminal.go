@@ -282,18 +282,35 @@ func parseSGRMouse(sequence string) (Mouse, bool) {
 }
 
 func Header(pageURL string, loading bool, width int, edit *AddressEdit) string {
-	prefix := " go-term-browser "
+	if width <= 0 {
+		return ""
+	}
+	var out strings.Builder
+	appendHeaderSegment(&out, " < ", width)
+	appendHeaderSegment(&out, " ", width)
+	appendHeaderSegment(&out, " > ", width)
+	appendHeaderSegment(&out, " ", width)
+	loadingWidth := 0
 	if loading {
-		prefix += "* "
+		loadingWidth = minInt(2, width-outVisibleWidth(out.String()))
 	}
+	addressWidth := width - outVisibleWidth(out.String()) - loadingWidth
 	body := pageURL
-	if edit != nil {
-		body = edit.Text
-		if edit.Cursor >= 0 && edit.Cursor <= len(body) {
-			body = body[:edit.Cursor] + "█" + body[edit.Cursor:]
-		}
+	if body == "" {
+		body = "about:blank"
 	}
-	return fit(prefix+body, width)
+	if edit != nil {
+		body = editableAddress(edit)
+	} else {
+		body = " " + body
+	}
+	if addressWidth > 0 {
+		out.WriteString(fit(body, addressWidth))
+	}
+	if loadingWidth > 0 {
+		out.WriteString(fit(" *", loadingWidth))
+	}
+	return fit(out.String(), width)
 }
 
 func Footer(message string, addressEditing, inputMode bool, width int) string {
@@ -329,16 +346,45 @@ func HeaderAction(mouse Mouse, layout Layout) string {
 	if mouse.Y != 1 {
 		return ""
 	}
-	if mouse.X <= 4 {
+	col := mouse.X - 1
+	if col >= 0 && col < 3 {
 		return "back"
 	}
-	if mouse.X <= 8 {
+	if col >= 4 && col < 7 {
 		return "forward"
 	}
-	if mouse.X > 12 && mouse.X <= layout.Cols {
+	if col >= 8 && col < layout.Cols {
 		return "address"
 	}
 	return ""
+}
+
+func appendHeaderSegment(out *strings.Builder, segment string, width int) {
+	remaining := width - outVisibleWidth(out.String())
+	if remaining <= 0 {
+		return
+	}
+	out.WriteString(clip(segment, remaining))
+}
+
+func editableAddress(edit *AddressEdit) string {
+	if edit == nil {
+		return ""
+	}
+	text := []rune(edit.Text)
+	cursor := edit.Cursor
+	if cursor < 0 {
+		cursor = 0
+	}
+	if cursor > len(text) {
+		cursor = len(text)
+	}
+	text = append(text[:cursor], append([]rune("█"), text[cursor:]...)...)
+	return " " + string(text)
+}
+
+func outVisibleWidth(value string) int {
+	return len([]rune(value))
 }
 
 func fit(value string, width int) string {
@@ -350,4 +396,22 @@ func fit(value string, width int) string {
 		return string(runes[:width])
 	}
 	return value + strings.Repeat(" ", width-len(runes))
+}
+
+func clip(value string, width int) string {
+	if width <= 0 {
+		return ""
+	}
+	runes := []rune(value)
+	if len(runes) > width {
+		return string(runes[:width])
+	}
+	return value
+}
+
+func minInt(a, b int) int {
+	if a < b {
+		return a
+	}
+	return b
 }
