@@ -79,6 +79,15 @@ func TestWriteDisplayUsesCRLFWhenInteractive(t *testing.T) {
 	}
 }
 
+func TestWriteDisplayFinalLineDoesNotScrollInteractiveScreen(t *testing.T) {
+	var output bytes.Buffer
+	application := app{interactive: true, stdout: &output}
+	application.writeDisplayFinalLine("footer")
+	if output.String() != "footer" {
+		t.Fatalf("unexpected final line output %q", output.String())
+	}
+}
+
 func TestParseArgsRejectsPlaywrightSpecificOptions(t *testing.T) {
 	_, err := ParseArgs([]string{"https://example.com", "--browser-channel", "chrome"})
 	if err == nil {

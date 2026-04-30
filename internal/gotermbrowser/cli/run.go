@@ -161,7 +161,7 @@ func (a *app) renderFrame(frame int) error {
 	}
 	a.writeDisplayLine(terminal.Header(pageURL, loading, layout.Cols, a.addressEdit))
 	a.writeDisplay(output)
-	a.writeDisplayLine(terminal.Footer(a.lastMessage, a.addressEdit != nil, a.inputMode, layout.Cols))
+	a.writeDisplayFinalLine(terminal.Footer(a.lastMessage, a.addressEdit != nil, a.inputMode, layout.Cols))
 	a.lastMessage = ""
 	return nil
 }
@@ -176,6 +176,14 @@ func (a *app) writeDisplay(value string) {
 func (a *app) writeDisplayLine(value string) {
 	if a.interactive {
 		_, _ = fmt.Fprint(a.stdout, value, "\r\n")
+		return
+	}
+	_, _ = fmt.Fprintln(a.stdout, value)
+}
+
+func (a *app) writeDisplayFinalLine(value string) {
+	if a.interactive {
+		_, _ = fmt.Fprint(a.stdout, value)
 		return
 	}
 	_, _ = fmt.Fprintln(a.stdout, value)
