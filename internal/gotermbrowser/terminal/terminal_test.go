@@ -23,7 +23,7 @@ func TestHeaderShowsEditableAddress(t *testing.T) {
 }
 
 func TestHeaderActionMatchesNavigationButtonColumns(t *testing.T) {
-	layout := Layout{Cols: 40}
+	layout := Layout{Cols: 40, HeaderRows: 1}
 	cases := []struct {
 		name string
 		x    int
@@ -41,5 +41,42 @@ func TestHeaderActionMatchesNavigationButtonColumns(t *testing.T) {
 				t.Fatalf("HeaderAction() = %q, want %q", got, tt.want)
 			}
 		})
+	}
+}
+
+func TestHeaderActionIsDisabledWhenHeaderHidden(t *testing.T) {
+	if got := HeaderAction(Mouse{X: 2, Y: 1}, Layout{Cols: 40}); got != "" {
+		t.Fatalf("HeaderAction() = %q, want empty when header is hidden", got)
+	}
+}
+
+func TestBrowserPointUsesCellCenter(t *testing.T) {
+	layout := Layout{
+		Cols:           10,
+		ImageRows:      5,
+		ImageTop:       1,
+		ViewportHeight: 100,
+		ViewportWidth:  100,
+	}
+	x, y, ok := BrowserPoint(Mouse{X: 1, Y: 2}, layout)
+	if !ok {
+		t.Fatal("expected browser point")
+	}
+	if x != 5 || y != 10 {
+		t.Fatalf("BrowserPoint() = %d,%d, want 5,10", x, y)
+	}
+}
+
+func TestLayoutHidesChromeWhenPaneIsTiny(t *testing.T) {
+	layout := (&Session{}).Size(80, 6, 2, CellOption{})
+	if layout.HeaderRows != 0 || layout.FooterRows != 0 || layout.ImageTop != 0 || layout.ImageRows != 6 {
+		t.Fatalf("unexpected tiny layout: %+v", layout)
+	}
+}
+
+func TestLayoutUsesPaneRowsForChromeAndImage(t *testing.T) {
+	layout := (&Session{}).Size(80, 18, 2, CellOption{})
+	if layout.HeaderRows != 1 || layout.FooterRows != 1 || layout.ImageTop != 1 || layout.ImageRows != 16 {
+		t.Fatalf("unexpected layout: %+v", layout)
 	}
 }

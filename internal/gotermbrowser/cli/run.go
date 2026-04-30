@@ -165,14 +165,36 @@ func (a *app) renderFrame(frame int) error {
 			frame, pageURL, a.renderer.Name(), layout.ViewportWidth, layout.ViewportHeight, layout.Cols, layout.Rows, layout.ImageRows, layout.CellWidth, layout.CellHeight, len(screenshot))
 		return nil
 	}
+	a.renderDisplay(output, pageURL, loading, layout)
+	a.lastMessage = ""
+	return nil
+}
+
+func (a *app) renderDisplay(output, pageURL string, loading bool, layout terminal.Layout) {
+	header := terminal.Header(pageURL, loading, layout.Cols, a.addressEdit)
+	footer := terminal.Footer(a.lastMessage, a.addressEdit != nil, a.inputMode, layout.Cols)
+	if !a.interactive {
+		if layout.HeaderRows > 0 {
+			a.writeDisplayLine(header)
+		}
+		a.writeDisplay(output)
+		if layout.FooterRows > 0 {
+			a.writeDisplayFinalLine(footer)
+		}
+		return
+	}
 	if a.options.ClearEachFrame || a.session.Alt {
 		_, _ = fmt.Fprint(a.stdout, "\x1b[H")
 	}
-	a.writeDisplayLine(terminal.Header(pageURL, loading, layout.Cols, a.addressEdit))
-	a.writeDisplay(output)
-	a.writeDisplayFinalLine(terminal.Footer(a.lastMessage, a.addressEdit != nil, a.inputMode, layout.Cols))
-	a.lastMessage = ""
-	return nil
+	if layout.HeaderRows > 0 {
+		_, _ = fmt.Fprintf(a.stdout, "\x1b[1;1H\x1b[2K%s", header)
+	}
+	_, _ = fmt.Fprintf(a.stdout, "\x1b[%d;1H", layout.ImageTop+1)
+	a.writeDisplay(stripTrailingLineFeeds(output))
+	_, _ = fmt.Fprint(a.stdout, "\x1b[J")
+	if layout.FooterRows > 0 && layout.Rows > 0 {
+		_, _ = fmt.Fprintf(a.stdout, "\x1b[%d;1H\x1b[2K%s", layout.Rows, footer)
+	}
 }
 
 func (a *app) renderHeaderOnly() {
@@ -180,8 +202,15 @@ func (a *app) renderHeaderOnly() {
 		return
 	}
 	layout := a.layout()
+	if layout.HeaderRows < 1 {
+		return
+	}
 	header := terminal.Header("", false, layout.Cols, a.addressEdit)
 	_, _ = fmt.Fprintf(a.stdout, "\x1b[1;1H\x1b[2K%s", header)
+}
+
+func stripTrailingLineFeeds(value string) string {
+	return strings.TrimRight(value, "\n")
 }
 
 func (a *app) writeDisplay(value string) {

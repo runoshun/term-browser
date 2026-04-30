@@ -54,6 +54,7 @@ type Mouse struct {
 type Session struct {
 	in      *os.File
 	out     io.Writer
+	outFile *os.File
 	old     *term.State
 	raw     bool
 	Alt     bool
@@ -61,7 +62,11 @@ type Session struct {
 }
 
 func NewSession(in *os.File, out io.Writer, console bool) *Session {
-	return &Session{in: in, out: out, Console: console}
+	session := &Session{in: in, out: out, Console: console}
+	if file, ok := out.(*os.File); ok {
+		session.outFile = file
+	}
+	return session
 }
 
 func (s *Session) IsTerminal() bool {
@@ -100,23 +105,14 @@ func (s *Session) Close() {
 
 func (s *Session) Size(cols, rows int, reservedRows int, cell CellOption) Layout {
 	if cols <= 0 || rows <= 0 {
-		if s.IsTerminal() {
-			width, height, err := term.GetSize(int(s.in.Fd()))
-			if err == nil {
-				if cols <= 0 {
-					cols = width
-				}
-				if rows <= 0 {
-					rows = height
-				}
-			}
-		}
+		cols, rows = fillTerminalSize(cols, rows, s.outFile)
+		cols, rows = fillTerminalSize(cols, rows, s.in)
 	}
 	if cols <= 0 {
-		cols = 80
+		cols = intFromEnv("COLUMNS", 80)
 	}
 	if rows <= 0 {
-		rows = 24
+		rows = intFromEnv("LINES", 24)
 	}
 	if reservedRows < 0 {
 		reservedRows = 0
@@ -128,9 +124,19 @@ func (s *Session) Size(cols, rows int, reservedRows int, cell CellOption) Layout
 	if cellHeight <= 0 {
 		cellHeight = 20
 	}
-	headerRows := 1
-	footerRows := 1
-	imageRows := rows - reservedRows
+	chromeRows := 0
+	if rows > reservedRows+4 {
+		chromeRows = reservedRows
+	}
+	headerRows := 0
+	if chromeRows >= 1 {
+		headerRows = 1
+	}
+	footerRows := 0
+	if chromeRows >= 2 {
+		footerRows = 1
+	}
+	imageRows := rows - headerRows - footerRows
 	if imageRows < 1 {
 		imageRows = 1
 	}
@@ -339,11 +345,13 @@ func BrowserPoint(mouse Mouse, layout Layout) (int, int, bool) {
 	if col < 0 || row < 0 || col >= layout.Cols || row >= layout.ImageRows {
 		return 0, 0, false
 	}
-	return col * layout.CellWidth, row * layout.CellHeight, true
+	x := clampInt(int((float64(col)+0.5)/float64(layout.Cols)*float64(layout.ViewportWidth)), 0, layout.ViewportWidth-1)
+	y := clampInt(int((float64(row)+0.5)/float64(layout.ImageRows)*float64(layout.ViewportHeight)), 0, layout.ViewportHeight-1)
+	return x, y, true
 }
 
 func HeaderAction(mouse Mouse, layout Layout) string {
-	if mouse.Y != 1 {
+	if layout.HeaderRows < 1 || mouse.Y != 1 {
 		return ""
 	}
 	col := mouse.X - 1
@@ -414,4 +422,39 @@ func minInt(a, b int) int {
 		return a
 	}
 	return b
+}
+
+func fillTerminalSize(cols, rows int, file *os.File) (int, int) {
+	if file == nil || !term.IsTerminal(int(file.Fd())) {
+		return cols, rows
+	}
+	width, height, err := term.GetSize(int(file.Fd()))
+	if err != nil {
+		return cols, rows
+	}
+	if cols <= 0 {
+		cols = width
+	}
+	if rows <= 0 {
+		rows = height
+	}
+	return cols, rows
+}
+
+func intFromEnv(name string, fallback int) int {
+	value, err := strconv.Atoi(os.Getenv(name))
+	if err != nil || value <= 0 {
+		return fallback
+	}
+	return value
+}
+
+func clampInt(value, min, max int) int {
+	if value < min {
+		return min
+	}
+	if value > max {
+		return max
+	}
+	return value
 }
