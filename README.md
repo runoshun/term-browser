@@ -4,6 +4,10 @@ Tiny terminal browser experiment. The CLI opens a page with Playwright, captures
 PNG screenshots, and renders them directly in the terminal with kitty graphics,
 iTerm2 inline images, or ANSI truecolor block output.
 
+The TypeScript CLI remains the main implementation. An experimental Go TUI
+binary, `go-term-browser`, is available under `cmd/go-term-browser` for testing
+the terminal browser runtime without the AI-facing command API.
+
 ```bash
 npm install
 bin/term-browser install
@@ -13,6 +17,7 @@ bin/term-browser examples/demo.html --renderer block
 ## Requirements
 
 - Node.js 20 or newer.
+- Go 1.24 or newer for the experimental `go-term-browser` binary.
 - A Chromium or Chrome executable. By default the CLI uses Playwright's
   `chrome` channel. Run `bin/term-browser install` to install Chrome through
   Playwright, or use `--browser-path`, `TERM_BROWSER_BROWSER_PATH`,
@@ -23,7 +28,7 @@ The runtime uses direct `playwright-core` for fast screenshots. It exposes a
 small browser-control command subset through external `term-browser cmd`
 control. The CLI does not call `timg`.
 
-## Usage
+## TypeScript CLI
 
 ```bash
 bin/term-browser <url-or-html-file> [options]
@@ -71,6 +76,34 @@ Useful flags:
 - `--clear-each-frame`: clear the screen before every frame.
 - `--no-console`: disable keyboard controls.
 - `--no-display`: capture screenshots and print metadata only.
+
+## Experimental Go TUI
+
+`go-term-browser` is a separate Go port of the interactive terminal browser. It
+uses Chromium through chromedp/CDP and focuses on human TUI operation: opening
+pages, screenshots, terminal resizing, coordinate clicks, scrolling, key/text
+input, back/forward/reload, zoom, and address editing.
+
+```bash
+go run ./cmd/go-term-browser --help
+go run ./cmd/go-term-browser examples/demo.html --once --no-display
+go run ./cmd/go-term-browser examples/demo.html --once --renderer block --cols 40 --rows 12 --no-console
+go run ./cmd/go-term-browser https://example.com --once --no-display
+```
+
+Supported Go renderers are `auto`, `kitty`, `iterm2`, `block`, `quadrant`, and
+`braille`. `sixel` is intentionally unsupported. Go options mirror the TUI
+subset of the TypeScript CLI, including `--interval`, `--frames`, `--once`,
+`--cols`, `--rows`, `--cell`, `--device-scale-factor`, `--profile-dir`,
+`--browser-path`, `--browser-launch-options`, `--headful`, `--locale`,
+`--timezone`, `--navigation-timeout`, `--reserved-rows`, `--wheel-scroll`,
+`--key-scroll`, `--renderer`, `--alt-screen`, `--no-alt-screen`,
+`--clear-each-frame`, `--no-console`, and `--no-display`.
+
+Playwright-specific install and AI control features stay in the TypeScript
+version. `term-browser cmd`, snapshot refs such as `e5`, and Playwright locator
+operations like ref-based `click`, `fill`, `eval`, `check`, and `select` are not
+part of `go-term-browser`.
 
 ## Browser Install
 
@@ -192,7 +225,14 @@ bin/term-browser examples/demo.html --once --renderer block --cols 40 --rows 12 
 ## Smoke Test
 
 ```bash
+go fmt ./...
+go vet ./...
+go test ./...
+go run ./cmd/go-term-browser --help
+go run ./cmd/go-term-browser examples/demo.html --once --no-display
+go run ./cmd/go-term-browser examples/demo.html --frames 2 --interval 1 --no-display
 npm run typecheck
+npm run build
 npm test
 bin/term-browser --help
 bin/term-browser examples/demo.html --once --no-display

@@ -1,0 +1,326 @@
+package cli
+
+import (
+	"fmt"
+	"io"
+	"os"
+	"strings"
+	"time"
+
+	"term-browser/internal/gotermbrowser/browser"
+	"term-browser/internal/gotermbrowser/renderers"
+	"term-browser/internal/gotermbrowser/terminal"
+)
+
+type app struct {
+	addressEdit *terminal.AddressEdit
+	inputMode   bool
+	interactive bool
+	lastMessage string
+	options     Options
+	renderer    renderers.Renderer
+	renderState renderers.State
+	runtime     *browser.Runtime
+	session     *terminal.Session
+	stderr      io.Writer
+	stdout      io.Writer
+}
+
+func Run(argv []string, stdout, stderr io.Writer) error {
+	options, err := ParseArgs(argv)
+	if err != nil {
+		return err
+	}
+	if options.Help {
+		_, _ = fmt.Fprint(stdout, Usage())
+		return nil
+	}
+	renderer, err := renderers.New(options.Renderer)
+	if err != nil {
+		return err
+	}
+	runtime, err := browser.New(browser.Options{
+		BrowserLaunchOptions: options.BrowserLaunchOptions,
+		BrowserPath:          options.BrowserPath,
+		DeviceScaleFactor:    options.DeviceScaleFactor,
+		Headless:             options.Headless,
+		Locale:               options.Locale,
+		NavigationTimeout:    options.NavigationTimeout,
+		ProfileDir:           options.ProfileDir,
+		Timezone:             options.Timezone,
+	})
+	if err != nil {
+		return err
+	}
+	defer runtime.Close()
+	if err := runtime.Navigate(options.Target); err != nil {
+		return err
+	}
+	session := terminal.NewSession(os.Stdin, stdout, options.Console)
+	interactive := shouldUseInteractive(options, session.IsTerminal())
+	altScreen := options.AltScreen == "true" || (options.AltScreen == "auto" && interactive && options.Display)
+	if interactive {
+		if err := session.Start(altScreen); err != nil {
+			return err
+		}
+		defer session.Close()
+	}
+	application := &app{
+		options:     options,
+		interactive: interactive,
+		renderer:    renderer,
+		runtime:     runtime,
+		session:     session,
+		stderr:      stderr,
+		stdout:      stdout,
+	}
+	defer func() {
+		_, _ = fmt.Fprint(stdout, renderer.Cleanup(&application.renderState))
+	}()
+	return application.loop()
+}
+
+func shouldUseInteractive(options Options, isTerminal bool) bool {
+	return options.Console && options.Display && options.Frames == 0 && isTerminal
+}
+
+func (a *app) loop() error {
+	inputs := make(chan terminal.Input, 32)
+	if a.interactive {
+		go a.session.ReadInputs(inputs)
+	}
+	ticker := time.NewTicker(a.options.Interval)
+	defer ticker.Stop()
+	frame := 0
+	if err := a.renderFrame(frame); err != nil {
+		return err
+	}
+	frame++
+	if a.options.Frames == 1 {
+		return nil
+	}
+	for {
+		if a.options.Frames > 0 && frame >= a.options.Frames {
+			return nil
+		}
+		select {
+		case input, ok := <-inputs:
+			if !ok {
+				return nil
+			}
+			quit, err := a.handleInput(input)
+			if err != nil {
+				a.lastMessage = "error: " + err.Error()
+			}
+			if quit {
+				return nil
+			}
+			if err := a.renderFrame(frame); err != nil {
+				return err
+			}
+			frame++
+		case <-ticker.C:
+			if err := a.renderFrame(frame); err != nil {
+				return err
+			}
+			frame++
+		}
+	}
+}
+
+func (a *app) renderFrame(frame int) error {
+	layout := a.layout()
+	if err := a.runtime.Resize(layout.ViewportWidth, layout.ViewportHeight); err != nil {
+		return err
+	}
+	pageURL := a.runtime.CurrentURL()
+	loading := a.runtime.IsLoading()
+	screenshot, err := a.runtime.Screenshot()
+	if err != nil {
+		return err
+	}
+	var output string
+	if a.options.Display {
+		output, err = a.renderer.Render(screenshot, renderers.Options{
+			Cols:           layout.Cols,
+			Rows:           layout.ImageRows,
+			ViewportHeight: layout.ViewportHeight,
+			ViewportWidth:  layout.ViewportWidth,
+		}, &a.renderState)
+		if err != nil {
+			return err
+		}
+	}
+	if !a.options.Display {
+		_, _ = fmt.Fprintf(a.stdout, "frame=%d url=%s renderer=%s viewport=%dx%d terminal=%dx%d imageRows=%d cell=%dx%d screenshotBytes=%d\n",
+			frame, pageURL, a.renderer.Name(), layout.ViewportWidth, layout.ViewportHeight, layout.Cols, layout.Rows, layout.ImageRows, layout.CellWidth, layout.CellHeight, len(screenshot))
+		return nil
+	}
+	if a.options.ClearEachFrame || a.session.Alt {
+		_, _ = fmt.Fprint(a.stdout, "\x1b[H")
+	}
+	_, _ = fmt.Fprintln(a.stdout, terminal.Header(pageURL, loading, layout.Cols, a.addressEdit))
+	_, _ = fmt.Fprint(a.stdout, output)
+	_, _ = fmt.Fprintln(a.stdout, terminal.Footer(a.lastMessage, a.addressEdit != nil, a.inputMode, layout.Cols))
+	a.lastMessage = ""
+	return nil
+}
+
+func (a *app) handleInput(input terminal.Input) (bool, error) {
+	if input.Mouse != nil {
+		return false, a.handleMouse(*input.Mouse)
+	}
+	if a.addressEdit != nil {
+		return false, a.handleAddressInput(input)
+	}
+	if a.inputMode {
+		return false, a.handlePageInput(input)
+	}
+	switch input.Key {
+	case "q", "Ctrl-c", "Ctrl-d":
+		return true, nil
+	case "i":
+		a.inputMode = true
+		a.lastMessage = "input mode"
+	case "o":
+		a.startAddressEdit(a.runtime.CurrentURL())
+	case "j":
+		return false, a.runtime.ScrollBy(0, a.options.KeyScrollPixels)
+	case "k":
+		return false, a.runtime.ScrollBy(0, -a.options.KeyScrollPixels)
+	case "h":
+		return false, a.runtime.ScrollBy(-a.options.KeyScrollPixels, 0)
+	case "l":
+		return false, a.runtime.ScrollBy(a.options.KeyScrollPixels, 0)
+	case "g":
+		return false, a.runtime.ScrollTo("top")
+	case "G":
+		return false, a.runtime.ScrollTo("bottom")
+	case "Ctrl-f":
+		return false, a.runtime.ScrollBy(0, (a.layout().ImageRows*a.layout().CellHeight)/2)
+	case "Ctrl-b":
+		return false, a.runtime.ScrollBy(0, -(a.layout().ImageRows*a.layout().CellHeight)/2)
+	case "<":
+		return false, a.runtime.Back()
+	case ">":
+		return false, a.runtime.Forward()
+	case "+":
+		zoom, err := a.runtime.ZoomBy(0.1)
+		a.lastMessage = fmt.Sprintf("zoom %.0f%%", zoom*100)
+		return false, err
+	case "-":
+		zoom, err := a.runtime.ZoomBy(-0.1)
+		a.lastMessage = fmt.Sprintf("zoom %.0f%%", zoom*100)
+		return false, err
+	case "0":
+		zoom, err := a.runtime.ResetZoom()
+		a.lastMessage = fmt.Sprintf("zoom %.0f%%", zoom*100)
+		return false, err
+	case "r":
+		a.lastMessage = "redraw"
+	case "R":
+		return false, a.runtime.Reload()
+	case "Enter", " ", "Space", "Escape", "Backspace", "Delete":
+		return false, a.runtime.Press(input.Key)
+	}
+	return false, nil
+}
+
+func (a *app) handlePageInput(input terminal.Input) error {
+	if input.Key == "Escape" {
+		a.inputMode = false
+		return a.runtime.Press("Escape")
+	}
+	if input.IsText && input.Text != "" {
+		return a.runtime.TypeText(input.Text)
+	}
+	if input.Key != "" {
+		return a.runtime.Press(input.Key)
+	}
+	return nil
+}
+
+func (a *app) handleAddressInput(input terminal.Input) error {
+	edit := a.addressEdit
+	switch input.Key {
+	case "Escape":
+		a.addressEdit = nil
+	case "Enter":
+		address := strings.TrimSpace(edit.Text)
+		a.addressEdit = nil
+		if address != "" {
+			a.lastMessage = "opening " + address
+			return a.runtime.Navigate(address)
+		}
+	case "Backspace":
+		if edit.Cursor > 0 {
+			edit.Text = edit.Text[:edit.Cursor-1] + edit.Text[edit.Cursor:]
+			edit.Cursor--
+		}
+	case "Delete":
+		if edit.Cursor < len(edit.Text) {
+			edit.Text = edit.Text[:edit.Cursor] + edit.Text[edit.Cursor+1:]
+		}
+	case "ArrowLeft":
+		if edit.Cursor > 0 {
+			edit.Cursor--
+		}
+	case "ArrowRight":
+		if edit.Cursor < len(edit.Text) {
+			edit.Cursor++
+		}
+	case "Ctrl-b":
+		edit.Cursor = 0
+	case "Ctrl-f":
+		edit.Cursor = len(edit.Text)
+	case "Ctrl-u":
+		edit.Text = ""
+		edit.Cursor = 0
+	default:
+		if input.IsText && input.Text != "" {
+			edit.Text = edit.Text[:edit.Cursor] + input.Text + edit.Text[edit.Cursor:]
+			edit.Cursor += len(input.Text)
+		}
+	}
+	return nil
+}
+
+func (a *app) handleMouse(mouse terminal.Mouse) error {
+	layout := a.layout()
+	if mouse.Action == "wheel" {
+		if mouse.Button == "wheelUp" {
+			return a.runtime.ScrollBy(0, -a.options.WheelScrollPixels)
+		}
+		return a.runtime.ScrollBy(0, a.options.WheelScrollPixels)
+	}
+	if mouse.Action != "press" || mouse.Button != "left" {
+		return nil
+	}
+	switch terminal.HeaderAction(mouse, layout) {
+	case "back":
+		return a.runtime.Back()
+	case "forward":
+		return a.runtime.Forward()
+	case "address":
+		a.startAddressEdit(a.runtime.CurrentURL())
+		return nil
+	}
+	x, y, ok := terminal.BrowserPoint(mouse, layout)
+	if !ok {
+		return nil
+	}
+	return a.runtime.Click(x, y)
+}
+
+func (a *app) startAddressEdit(text string) {
+	a.addressEdit = &terminal.AddressEdit{Cursor: len(text), Text: text}
+	a.inputMode = false
+}
+
+func (a *app) layout() terminal.Layout {
+	return a.session.Size(a.options.Cols, a.options.Rows, a.options.ReservedRows, terminal.CellOption{
+		Mode:   a.options.Cell.Mode,
+		Width:  a.options.Cell.Width,
+		Height: a.options.Cell.Height,
+	})
+}
