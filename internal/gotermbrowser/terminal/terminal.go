@@ -4,11 +4,15 @@ import (
 	"bufio"
 	"fmt"
 	"io"
+	"math"
 	"os"
+	"regexp"
 	"strconv"
 	"strings"
+	"time"
 	"unicode/utf8"
 
+	"golang.org/x/sys/unix"
 	"golang.org/x/term"
 )
 
@@ -19,8 +23,8 @@ type CellOption struct {
 }
 
 type Layout struct {
-	CellHeight     int
-	CellWidth      int
+	CellHeight     float64
+	CellWidth      float64
 	Cols           int
 	FooterRows     int
 	HeaderRows     int
@@ -29,6 +33,14 @@ type Layout struct {
 	Rows           int
 	ViewportHeight int
 	ViewportWidth  int
+}
+
+type MeasuredCell struct {
+	Height         float64
+	PhysicalHeight float64
+	PhysicalWidth  float64
+	PixelRatio     float64
+	Width          float64
 }
 
 type AddressEdit struct {
@@ -52,13 +64,15 @@ type Mouse struct {
 }
 
 type Session struct {
-	in      *os.File
-	out     io.Writer
-	outFile *os.File
-	old     *term.State
-	raw     bool
-	Alt     bool
-	Console bool
+	in       *os.File
+	measured *MeasuredCell
+	mouse    bool
+	out      io.Writer
+	outFile  *os.File
+	old      *term.State
+	raw      bool
+	Alt      bool
+	Console  bool
 }
 
 func NewSession(in *os.File, out io.Writer, console bool) *Session {
@@ -87,13 +101,15 @@ func (s *Session) Start(alt bool) error {
 	if alt {
 		_, _ = fmt.Fprint(s.out, "\x1b[?1049h")
 	}
-	_, _ = fmt.Fprint(s.out, "\x1b[?1000h\x1b[?1002h\x1b[?1006h\x1b[?25l")
+	_, _ = fmt.Fprint(s.out, "\x1b[?25l")
+	s.enableMouseTracking()
 	return nil
 }
 
 func (s *Session) Close() {
 	if s.Console && s.IsTerminal() {
-		_, _ = fmt.Fprint(s.out, "\x1b[?1000l\x1b[?1002l\x1b[?1006l\x1b[?25h\x1b[0m")
+		s.disableMouseTracking()
+		_, _ = fmt.Fprint(s.out, "\x1b[?25h\x1b[0m")
 		if s.Alt {
 			_, _ = fmt.Fprint(s.out, "\x1b[?1049l")
 		}
@@ -101,6 +117,22 @@ func (s *Session) Close() {
 	if s.raw && s.old != nil {
 		_ = term.Restore(int(s.in.Fd()), s.old)
 	}
+}
+
+func (s *Session) enableMouseTracking() {
+	if s.mouse {
+		return
+	}
+	_, _ = fmt.Fprint(s.out, "\x1b[?1000h\x1b[?1002h\x1b[?1006h")
+	s.mouse = true
+}
+
+func (s *Session) disableMouseTracking() {
+	if !s.mouse {
+		return
+	}
+	_, _ = fmt.Fprint(s.out, "\x1b[?1000l\x1b[?1002l\x1b[?1006l")
+	s.mouse = false
 }
 
 func (s *Session) Size(cols, rows int, reservedRows int, cell CellOption) Layout {
@@ -117,7 +149,11 @@ func (s *Session) Size(cols, rows int, reservedRows int, cell CellOption) Layout
 	if reservedRows < 0 {
 		reservedRows = 0
 	}
-	cellWidth, cellHeight := cell.Width, cell.Height
+	cellWidth, cellHeight := float64(cell.Width), float64(cell.Height)
+	if cell.Mode == "auto" && s.measured != nil {
+		cellWidth = s.measured.Width
+		cellHeight = s.measured.Height
+	}
 	if cellWidth <= 0 {
 		cellWidth = 10
 	}
@@ -149,9 +185,40 @@ func (s *Session) Size(cols, rows int, reservedRows int, cell CellOption) Layout
 		ImageRows:      imageRows,
 		ImageTop:       headerRows,
 		Rows:           rows,
-		ViewportHeight: imageRows * cellHeight,
-		ViewportWidth:  cols * cellWidth,
+		ViewportHeight: maxInt(1, int(math.Round(float64(imageRows)*cellHeight))),
+		ViewportWidth:  maxInt(1, int(math.Round(float64(cols)*cellWidth))),
 	}
+}
+
+func (s *Session) DetectCellSize(cell CellOption, timeout time.Duration) (*MeasuredCell, error) {
+	if cell.Mode != "auto" || !s.Console || !s.IsTerminal() {
+		return nil, nil
+	}
+	cols, rows := 0, 0
+	cols, rows = fillTerminalSize(cols, rows, s.outFile)
+	cols, rows = fillTerminalSize(cols, rows, s.in)
+	if cols <= 0 || rows <= 0 {
+		return nil, nil
+	}
+	wasMouse := s.mouse
+	if wasMouse {
+		s.disableMouseTracking()
+	}
+	defer func() {
+		if wasMouse {
+			s.enableMouseTracking()
+		}
+	}()
+	width, height, ok, err := s.queryTextAreaPixels(timeout)
+	if err != nil || !ok {
+		return nil, err
+	}
+	measured := measuredCellSize(cols, rows, width, height, cell.Width, cell.Height)
+	if measured == nil {
+		return nil, nil
+	}
+	s.measured = measured
+	return measured, nil
 }
 
 func (s *Session) ReadInputs(out chan<- Input) {
@@ -201,6 +268,45 @@ func (s *Session) ReadInputs(out chan<- Input) {
 			}
 		}
 	}
+}
+
+func (s *Session) queryTextAreaPixels(timeout time.Duration) (int, int, bool, error) {
+	if timeout <= 0 {
+		timeout = 120 * time.Millisecond
+	}
+	_, _ = fmt.Fprint(s.out, "\x1b[14t")
+	deadline := time.Now().Add(timeout)
+	var buffer strings.Builder
+	chunk := make([]byte, 64)
+	for time.Now().Before(deadline) {
+		remaining := time.Until(deadline)
+		if remaining <= 0 {
+			break
+		}
+		fds := []unix.PollFd{{
+			Fd:     int32(s.in.Fd()),
+			Events: unix.POLLIN,
+		}}
+		n, err := unix.Poll(fds, int(remaining.Milliseconds()))
+		if err != nil {
+			if err == unix.EINTR {
+				continue
+			}
+			return 0, 0, false, err
+		}
+		if n == 0 || fds[0].Revents&unix.POLLIN == 0 {
+			continue
+		}
+		read, err := s.in.Read(chunk)
+		if err != nil {
+			return 0, 0, false, err
+		}
+		buffer.Write(chunk[:read])
+		if width, height, ok := parseTextAreaPixels(buffer.String()); ok {
+			return width, height, true, nil
+		}
+	}
+	return 0, 0, false, nil
 }
 
 func readEscape(reader *bufio.Reader) (Input, bool) {
@@ -449,6 +555,51 @@ func intFromEnv(name string, fallback int) int {
 	return value
 }
 
+func measuredCellSize(cols, rows, pixelWidth, pixelHeight, fallbackWidth, fallbackHeight int) *MeasuredCell {
+	if cols <= 0 || rows <= 0 || pixelWidth <= 0 || pixelHeight <= 0 {
+		return nil
+	}
+	physicalWidth := float64(pixelWidth) / float64(cols)
+	physicalHeight := float64(pixelHeight) / float64(rows)
+	pixelRatio := inferCellPixelRatio(physicalWidth, physicalHeight, fallbackWidth, fallbackHeight)
+	return &MeasuredCell{
+		Height:         math.Max(1, physicalHeight/pixelRatio),
+		PhysicalHeight: physicalHeight,
+		PhysicalWidth:  physicalWidth,
+		PixelRatio:     pixelRatio,
+		Width:          math.Max(1, physicalWidth/pixelRatio),
+	}
+}
+
+func inferCellPixelRatio(physicalWidth, physicalHeight float64, fallbackWidth, fallbackHeight int) float64 {
+	if fallbackWidth <= 0 {
+		fallbackWidth = 10
+	}
+	if fallbackHeight <= 0 {
+		fallbackHeight = 20
+	}
+	widthRatio := physicalWidth / float64(fallbackWidth)
+	heightRatio := physicalHeight / float64(fallbackHeight)
+	ratio := math.Max(widthRatio, heightRatio)
+	if ratio < 1.5 {
+		return 1
+	}
+	return math.Max(1, math.Min(4, math.Round(ratio)))
+}
+
+func parseTextAreaPixels(value string) (int, int, bool) {
+	match := textAreaPixelsPattern.FindStringSubmatch(value)
+	if match == nil {
+		return 0, 0, false
+	}
+	height, err1 := strconv.Atoi(match[1])
+	width, err2 := strconv.Atoi(match[2])
+	if err1 != nil || err2 != nil || width <= 0 || height <= 0 {
+		return 0, 0, false
+	}
+	return width, height, true
+}
+
 func clampInt(value, min, max int) int {
 	if value < min {
 		return min
@@ -458,3 +609,12 @@ func clampInt(value, min, max int) int {
 	}
 	return value
 }
+
+func maxInt(a, b int) int {
+	if a > b {
+		return a
+	}
+	return b
+}
+
+var textAreaPixelsPattern = regexp.MustCompile(`\x1b\[4;([0-9]+);([0-9]+)t`)

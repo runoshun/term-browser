@@ -64,6 +64,11 @@ func Run(argv []string, stdout, stderr io.Writer) error {
 			return err
 		}
 		defer session.Close()
+		_, _ = session.DetectCellSize(terminal.CellOption{
+			Mode:   options.Cell.Mode,
+			Width:  options.Cell.Width,
+			Height: options.Cell.Height,
+		}, 120*time.Millisecond)
 	}
 	application := &app{
 		options:     options,
@@ -161,7 +166,7 @@ func (a *app) renderFrame(frame int) error {
 		}
 	}
 	if !a.options.Display {
-		_, _ = fmt.Fprintf(a.stdout, "frame=%d url=%s renderer=%s viewport=%dx%d terminal=%dx%d imageRows=%d cell=%dx%d screenshotBytes=%d\n",
+		_, _ = fmt.Fprintf(a.stdout, "frame=%d url=%s renderer=%s viewport=%dx%d terminal=%dx%d imageRows=%d cell=%.2fx%.2f screenshotBytes=%d\n",
 			frame, pageURL, a.renderer.Name(), layout.ViewportWidth, layout.ViewportHeight, layout.Cols, layout.Rows, layout.ImageRows, layout.CellWidth, layout.CellHeight, len(screenshot))
 		return nil
 	}
@@ -267,9 +272,9 @@ func (a *app) handleInput(input terminal.Input) (bool, error) {
 	case "G":
 		return false, a.runtime.ScrollTo("bottom")
 	case "Ctrl-f":
-		return false, a.runtime.ScrollBy(0, (a.layout().ImageRows*a.layout().CellHeight)/2)
+		return false, a.runtime.ScrollBy(0, a.layout().ViewportHeight/2)
 	case "Ctrl-b":
-		return false, a.runtime.ScrollBy(0, -(a.layout().ImageRows*a.layout().CellHeight)/2)
+		return false, a.runtime.ScrollBy(0, -a.layout().ViewportHeight/2)
 	case "<":
 		return false, a.runtime.Back()
 	case ">":

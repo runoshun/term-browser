@@ -67,6 +67,23 @@ func TestBrowserPointUsesCellCenter(t *testing.T) {
 	}
 }
 
+func TestMeasuredCellSizeInfersPixelRatio(t *testing.T) {
+	measured := measuredCellSize(80, 24, 1600, 960, 10, 20)
+	if measured == nil {
+		t.Fatal("expected measured cell")
+	}
+	if measured.PixelRatio != 2 || measured.Width != 10 || measured.Height != 20 {
+		t.Fatalf("unexpected measured cell: %+v", measured)
+	}
+}
+
+func TestParseTextAreaPixels(t *testing.T) {
+	width, height, ok := parseTextAreaPixels("\x1b[4;900;1440t")
+	if !ok || width != 1440 || height != 900 {
+		t.Fatalf("parseTextAreaPixels() = %d,%d,%v, want 1440,900,true", width, height, ok)
+	}
+}
+
 func TestLayoutHidesChromeWhenPaneIsTiny(t *testing.T) {
 	layout := (&Session{}).Size(80, 6, 2, CellOption{})
 	if layout.HeaderRows != 0 || layout.FooterRows != 0 || layout.ImageTop != 0 || layout.ImageRows != 6 {
@@ -75,8 +92,12 @@ func TestLayoutHidesChromeWhenPaneIsTiny(t *testing.T) {
 }
 
 func TestLayoutUsesPaneRowsForChromeAndImage(t *testing.T) {
-	layout := (&Session{}).Size(80, 18, 2, CellOption{})
+	session := &Session{measured: &MeasuredCell{Width: 9, Height: 18}}
+	layout := session.Size(80, 18, 2, CellOption{Mode: "auto"})
 	if layout.HeaderRows != 1 || layout.FooterRows != 1 || layout.ImageTop != 1 || layout.ImageRows != 16 {
 		t.Fatalf("unexpected layout: %+v", layout)
+	}
+	if layout.ViewportWidth != 720 || layout.ViewportHeight != 288 {
+		t.Fatalf("unexpected viewport: %+v", layout)
 	}
 }
