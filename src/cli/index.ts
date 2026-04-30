@@ -414,6 +414,16 @@ export async function runCli(argv) {
   });
 
   /**
+   * @param {Promise<unknown>} action
+   * @returns {void}
+   */
+  function runBackgroundAction(action) {
+    void action.catch((error) => {
+      requestRender(fitText(`error: ${errorMessage(error)}`, terminal.width || 80));
+    });
+  }
+
+  /**
    * @param {string} source
    * @returns {Promise<CommandResult & { url: string }>}
    */
@@ -558,7 +568,8 @@ export async function runCli(argv) {
         const address = addressEdit.text.trim();
         addressEdit = undefined;
         if (address) {
-          await commands.open(address);
+          requestRender(`opening ${address}`, "", { keepMessage: true });
+          runBackgroundAction(commands.open(address));
         } else {
           requestRender("", "", { keepMessage: true });
         }
