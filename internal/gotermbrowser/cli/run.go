@@ -396,9 +396,9 @@ func (a *app) handleInput(input terminal.Input) (bool, error) {
 	case "Ctrl-b":
 		return false, a.runtime.ScrollBy(0, -a.layout().ViewportHeight/2)
 	case "<":
-		return false, a.runtime.Back()
+		return false, a.afterPageChange(a.runtime.Back())
 	case ">":
-		return false, a.runtime.Forward()
+		return false, a.afterPageChange(a.runtime.Forward())
 	case "+":
 		zoom, err := a.runtime.ZoomBy(0.1)
 		a.lastMessage = fmt.Sprintf("zoom %.0f%%", zoom*100)
@@ -414,7 +414,7 @@ func (a *app) handleInput(input terminal.Input) (bool, error) {
 	case "r":
 		a.lastMessage = "redraw"
 	case "R":
-		return false, a.runtime.Reload()
+		return false, a.afterPageChange(a.runtime.Reload())
 	case "Enter", " ", "Space", "Escape", "Backspace", "Delete":
 		return false, a.runtime.Press(input.Key)
 	}
@@ -449,7 +449,6 @@ func (a *app) startMouseMode() error {
 	a.ensureVirtualMouse(layout)
 	a.virtualMouse.ClickArmed = false
 	a.virtualMouse.Dirty = true
-	a.lastMessage = virtualMouseMessage(a.virtualMouse)
 	return nil
 }
 
@@ -483,7 +482,6 @@ func (a *app) moveVirtualMouseTo(x, y int) error {
 	a.virtualMouse.Y = clampInt(y, 0, layout.ViewportHeight-1)
 	a.virtualMouse.ClickArmed = true
 	a.virtualMouse.Dirty = true
-	a.lastMessage = virtualMouseMessage(a.virtualMouse)
 	return nil
 }
 
@@ -516,7 +514,7 @@ func (a *app) handleAddressInput(input terminal.Input) error {
 		a.addressEdit = nil
 		if address != "" {
 			a.lastMessage = "opening " + address
-			return a.runtime.Navigate(address)
+			return a.afterPageChange(a.runtime.Navigate(address))
 		}
 	case "Backspace":
 		if edit.Cursor > 0 {
@@ -564,9 +562,9 @@ func (a *app) handleMouse(mouse terminal.Mouse) error {
 	}
 	switch terminal.HeaderAction(mouse, layout) {
 	case "back":
-		return a.runtime.Back()
+		return a.afterPageChange(a.runtime.Back())
 	case "forward":
-		return a.runtime.Forward()
+		return a.afterPageChange(a.runtime.Forward())
 	case "address":
 		a.startAddressEdit(a.runtime.CurrentURL())
 		return nil
@@ -575,7 +573,7 @@ func (a *app) handleMouse(mouse terminal.Mouse) error {
 	if !ok {
 		return nil
 	}
-	return a.runtime.Click(x, y)
+	return a.afterPageChange(a.runtime.Click(x, y))
 }
 
 func (a *app) handleVirtualMouseClick(mouse terminal.Mouse) error {
@@ -594,11 +592,16 @@ func (a *app) handleVirtualMouseClick(mouse terminal.Mouse) error {
 		return nil
 	}
 	if a.virtualMouse.ClickArmed && a.virtualMouseMatchesCell(mouse, layout) {
-		err := a.runtime.Click(a.virtualMouse.X, a.virtualMouse.Y)
-		a.virtualMouse.Dirty = true
-		return err
+		return a.afterPageChange(a.runtime.Click(a.virtualMouse.X, a.virtualMouse.Y))
 	}
 	return a.moveVirtualMouseTo(x, y)
+}
+
+func (a *app) afterPageChange(err error) error {
+	if err == nil && a.mouseMode {
+		a.virtualMouse.Dirty = true
+	}
+	return err
 }
 
 func (a *app) virtualMouseMatchesCell(mouse terminal.Mouse, layout terminal.Layout) bool {
@@ -630,10 +633,6 @@ func browserCell(mouse terminal.Mouse, layout terminal.Layout) (int, int, bool) 
 }
 
 func (a *app) startAddressEdit(text string) {
-	if a.mouseMode && a.runtime != nil {
-		_ = a.runtime.HideVirtualMouse()
-	}
-	a.mouseMode = false
 	a.virtualMouse.ClickArmed = false
 	a.addressEdit = &terminal.AddressEdit{Cursor: len(text), Text: text}
 	a.inputMode = false
@@ -645,10 +644,6 @@ func (a *app) layout() terminal.Layout {
 		Width:  a.options.Cell.Width,
 		Height: a.options.Cell.Height,
 	})
-}
-
-func virtualMouseMessage(mouse virtualMouse) string {
-	return fmt.Sprintf("mouse %d,%d", mouse.X, mouse.Y)
 }
 
 func clampInt(value, min, max int) int {

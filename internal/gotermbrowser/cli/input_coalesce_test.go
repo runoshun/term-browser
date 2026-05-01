@@ -104,8 +104,37 @@ func TestVirtualMouseLeftClickMovesAndArmsCell(t *testing.T) {
 	if application.virtualMouse.X != 25 || application.virtualMouse.Y != 50 {
 		t.Fatalf("unexpected virtual mouse position: %+v", application.virtualMouse)
 	}
+	if application.lastMessage != "" {
+		t.Fatalf("expected virtual mouse move to stay quiet, got %q", application.lastMessage)
+	}
 	if !application.virtualMouseMatchesCell(mouse, application.layout()) {
 		t.Fatalf("expected virtual mouse to match clicked cell, got %+v", application.virtualMouse)
+	}
+}
+
+func TestVirtualMouseIsMarkedDirtyAfterPageChange(t *testing.T) {
+	application := testMouseModeApp()
+	application.virtualMouse = virtualMouse{Active: true, Dirty: false, X: 25, Y: 50}
+	if err := application.afterPageChange(nil); err != nil {
+		t.Fatal(err)
+	}
+	if !application.virtualMouse.Dirty {
+		t.Fatalf("expected virtual mouse to be dirty after page change, got %+v", application.virtualMouse)
+	}
+}
+
+func TestAddressEditPreservesVirtualMouseOverlay(t *testing.T) {
+	application := testMouseModeApp()
+	application.virtualMouse = virtualMouse{Active: true, Dirty: false, X: 25, Y: 50}
+	application.startAddressEdit("https://example.com")
+	if !application.mouseMode {
+		t.Fatal("expected virtual mouse overlay to remain enabled")
+	}
+	if application.virtualMouse.X != 25 || application.virtualMouse.Y != 50 {
+		t.Fatalf("expected virtual mouse position to be preserved, got %+v", application.virtualMouse)
+	}
+	if application.virtualMouse.ClickArmed {
+		t.Fatalf("expected address edit to disarm click, got %+v", application.virtualMouse)
 	}
 }
 
