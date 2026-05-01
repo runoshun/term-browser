@@ -6,29 +6,29 @@ import (
 	"term-browser/internal/gotermbrowser/terminal"
 )
 
-func TestCoalesceNormalInputAggregatesScroll(t *testing.T) {
+func TestCoalesceVimInputAggregatesScroll(t *testing.T) {
 	application := app{options: DefaultOptions()}
 	inputs := bufferedInputs(
 		terminal.Input{Key: "j"},
 		terminal.Input{Key: "k"},
 		terminal.Input{Key: "l"},
 	)
-	_, batch := application.coalesceNormalInput(terminal.Input{Key: "j"}, inputs)
+	_, batch := application.coalesceVimInput(terminal.Input{Key: "j"}, inputs)
 	if batch == nil {
-		t.Fatal("expected normal scroll batch")
+		t.Fatal("expected vim scroll batch")
 	}
 	if batch.scrollY != application.options.KeyScrollPixels || batch.scrollX != application.options.KeyScrollPixels {
 		t.Fatalf("unexpected scroll batch: %+v", batch)
 	}
 }
 
-func TestCoalesceNormalInputPrioritizesStateChangingKey(t *testing.T) {
+func TestCoalesceVimInputPrioritizesStateChangingKey(t *testing.T) {
 	application := app{options: DefaultOptions()}
 	inputs := bufferedInputs(
 		terminal.Input{Key: "o"},
 		terminal.Input{Key: "a", Text: "a", IsText: true},
 	)
-	input, batch := application.coalesceNormalInput(terminal.Input{Key: "j"}, inputs)
+	input, batch := application.coalesceVimInput(terminal.Input{Key: "j"}, inputs)
 	if batch != nil {
 		t.Fatalf("expected pending state key to win, got batch %+v", batch)
 	}
@@ -45,10 +45,10 @@ func TestCoalesceNormalInputPrioritizesStateChangingKey(t *testing.T) {
 	}
 }
 
-func TestCoalesceNormalInputSkipsNonNormalModes(t *testing.T) {
+func TestCoalesceVimInputSkipsNonVimModes(t *testing.T) {
 	application := app{addressEdit: &terminal.AddressEdit{}, options: DefaultOptions()}
 	inputs := bufferedInputs(terminal.Input{Key: "k"})
-	input, batch := application.coalesceNormalInput(terminal.Input{Key: "j"}, inputs)
+	input, batch := application.coalesceVimInput(terminal.Input{Key: "j"}, inputs)
 	if batch != nil {
 		t.Fatalf("expected no batch while editing address, got %+v", batch)
 	}
@@ -63,33 +63,33 @@ func TestCoalesceNormalInputSkipsNonNormalModes(t *testing.T) {
 	default:
 		t.Fatal("expected queued input to remain untouched")
 	}
-	application = app{keyboardMode: true, options: DefaultOptions()}
+	application = app{navigationMode: navigationModeNormal, options: DefaultOptions()}
 	inputs = bufferedInputs(terminal.Input{Key: "k"})
-	input, batch = application.coalesceNormalInput(terminal.Input{Key: "j"}, inputs)
+	input, batch = application.coalesceVimInput(terminal.Input{Key: "j"}, inputs)
 	if batch != nil {
-		t.Fatalf("expected no batch while keyboard navigation is enabled, got %+v", batch)
+		t.Fatalf("expected no batch in normal mode, got %+v", batch)
 	}
 	if input.Key != "j" {
 		t.Fatalf("expected first input to be preserved, got %+v", input)
 	}
 }
 
-func TestCoalesceNormalInputAggregatesInMouseMode(t *testing.T) {
+func TestCoalesceVimInputAggregatesInMouseMode(t *testing.T) {
 	application := app{mouseMode: true, options: DefaultOptions()}
 	inputs := bufferedInputs(terminal.Input{Key: "k"}, terminal.Input{Key: "l"})
-	_, batch := application.coalesceNormalInput(terminal.Input{Key: "j"}, inputs)
+	_, batch := application.coalesceVimInput(terminal.Input{Key: "j"}, inputs)
 	if batch == nil {
-		t.Fatal("expected normal scroll batch while virtual mouse is visible")
+		t.Fatal("expected vim scroll batch while virtual mouse is visible")
 	}
 	if batch.scrollY != 0 || batch.scrollX != application.options.KeyScrollPixels {
 		t.Fatalf("unexpected scroll batch: %+v", batch)
 	}
 }
 
-func TestCoalesceNormalInputSkipsWheel(t *testing.T) {
+func TestCoalesceVimInputSkipsWheel(t *testing.T) {
 	application := app{options: DefaultOptions()}
 	inputs := bufferedInputs(terminal.Input{Mouse: &terminal.Mouse{Action: "wheel", Button: "wheelUp"}})
-	input, batch := application.coalesceNormalInput(terminal.Input{Mouse: &terminal.Mouse{Action: "wheel", Button: "wheelDown"}}, inputs)
+	input, batch := application.coalesceVimInput(terminal.Input{Mouse: &terminal.Mouse{Action: "wheel", Button: "wheelDown"}}, inputs)
 	if batch != nil {
 		t.Fatalf("expected no wheel batch, got %+v", batch)
 	}
@@ -152,12 +152,12 @@ func TestAddressEditPreservesVirtualMouseOverlay(t *testing.T) {
 	}
 }
 
-func TestAddressEditPreservesKeyboardMode(t *testing.T) {
+func TestAddressEditPreservesNavigationMode(t *testing.T) {
 	application := testMouseModeApp()
-	application.keyboardMode = true
+	application.navigationMode = navigationModeNormal
 	application.startAddressEdit("https://example.com")
-	if !application.keyboardMode {
-		t.Fatal("expected page keyboard toggle to remain enabled")
+	if application.navigationMode != navigationModeNormal {
+		t.Fatal("expected navigation mode to be preserved")
 	}
 }
 

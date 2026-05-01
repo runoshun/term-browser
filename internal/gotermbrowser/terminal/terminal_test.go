@@ -1,6 +1,7 @@
 package terminal
 
 import (
+	"bufio"
 	"strings"
 	"testing"
 )
@@ -50,17 +51,31 @@ func TestHeaderActionIsDisabledWhenHeaderHidden(t *testing.T) {
 	}
 }
 
-func TestFooterShowsMouseMode(t *testing.T) {
-	footer := Footer("", false, false, true, 80)
-	if !strings.Contains(footer, "NORMAL") || !strings.Contains(footer, "mouse on") || !strings.Contains(footer, "repeat click") {
-		t.Fatalf("expected virtual mouse footer, got %q", footer)
+func TestFooterShowsVimMode(t *testing.T) {
+	footer := Footer("", false, true, false, 80)
+	if !strings.Contains(footer, "VIM") || !strings.Contains(footer, "j/k/h/l") || !strings.Contains(footer, "i normal") {
+		t.Fatalf("expected vim footer, got %q", footer)
 	}
 }
 
-func TestFooterShowsKeyboardToggleAsNormalMode(t *testing.T) {
-	footer := Footer("", false, true, false, 80)
-	if !strings.Contains(footer, "NORMAL") || strings.Contains(footer, "INPUT") || !strings.Contains(footer, "keyboard on") {
-		t.Fatalf("expected keyboard toggle footer, got %q", footer)
+func TestFooterShowsNormalMode(t *testing.T) {
+	footer := Footer("", false, false, false, 80)
+	if !strings.Contains(footer, "NORMAL") || strings.Contains(footer, "INPUT") || !strings.Contains(footer, "page keys") || !strings.Contains(footer, "Esc vim") {
+		t.Fatalf("expected normal footer, got %q", footer)
+	}
+}
+
+func TestFooterCombinesNormalModeAndMouse(t *testing.T) {
+	footer := Footer("", false, false, true, 80)
+	if !strings.Contains(footer, "NORMAL") || !strings.Contains(footer, "mouse on") || !strings.Contains(footer, "repeat click") {
+		t.Fatalf("expected normal mouse footer, got %q", footer)
+	}
+}
+
+func TestFooterCombinesVimModeAndMouse(t *testing.T) {
+	footer := Footer("", false, true, true, 80)
+	if !strings.Contains(footer, "VIM") || !strings.Contains(footer, "mouse on") || !strings.Contains(footer, "m hide mouse") {
+		t.Fatalf("expected vim mouse footer, got %q", footer)
 	}
 }
 
@@ -78,6 +93,32 @@ func TestBrowserPointUsesCellCenter(t *testing.T) {
 	}
 	if x != 5 || y != 10 {
 		t.Fatalf("BrowserPoint() = %d,%d, want 5,10", x, y)
+	}
+}
+
+func TestReadEscapeReturnsStandaloneWithoutConsumingNextKey(t *testing.T) {
+	reader := bufio.NewReader(strings.NewReader("q"))
+	input, ok := readEscape(reader, nil)
+	if !ok || input.Key != "Escape" {
+		t.Fatalf("readEscape() = %+v,%v, want Escape,true", input, ok)
+	}
+	next, err := reader.ReadByte()
+	if err != nil || next != 'q' {
+		t.Fatalf("expected next key to remain queued, got %q, %v", next, err)
+	}
+}
+
+func TestReadEscapeParsesArrow(t *testing.T) {
+	input, ok := readEscape(bufio.NewReader(strings.NewReader("[A")), nil)
+	if !ok || input.Key != "ArrowUp" {
+		t.Fatalf("readEscape() = %+v,%v, want ArrowUp,true", input, ok)
+	}
+}
+
+func TestReadEscapeParsesSGRMouse(t *testing.T) {
+	input, ok := readEscape(bufio.NewReader(strings.NewReader("[<65;10;5M")), nil)
+	if !ok || input.Mouse == nil || input.Mouse.Action != "wheel" || input.Mouse.Button != "wheelDown" {
+		t.Fatalf("readEscape() = %+v,%v, want wheelDown mouse", input, ok)
 	}
 }
 

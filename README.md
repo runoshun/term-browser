@@ -138,9 +138,11 @@ keyboard and mouse console:
 - Left click in the page: click the page at the terminal cell position.
 - Mouse wheel: scroll down/up.
 - `o`: edit the header address bar.
-- `i`: enable page keyboard input. Keys are sent to the page; `Esc` is sent to
-  the page and disables page keyboard input.
-- `j` / `k` / `h` / `l`: scroll down/up/left/right.
+- `i`: switch from vim mode to normal mode. In normal mode, keys are sent to the
+  page; `Esc` is sent to the page and returns to vim mode.
+- `m`: toggle the virtual mouse overlay. Mouse visibility is independent from
+  normal/vim mode and can be combined with either mode.
+- `j` / `k` / `h` / `l`: scroll down/up/left/right in vim mode.
 - `g` / `G`: scroll to top/bottom.
 - `Ctrl-f` / `Ctrl-b`: scroll down/up by half a screen.
 - `<` / `>`: go back/forward.

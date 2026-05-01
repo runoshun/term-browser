@@ -230,7 +230,7 @@ func (s *Session) ReadInputs(out chan<- Input) {
 			return
 		}
 		if b == 0x1b {
-			input, ok := readEscape(reader)
+			input, ok := readEscape(reader, s.in)
 			if ok {
 				out <- input
 			} else {
@@ -309,15 +309,24 @@ func (s *Session) queryTextAreaPixels(timeout time.Duration) (int, int, bool, er
 	return 0, 0, false, nil
 }
 
-func readEscape(reader *bufio.Reader) (Input, bool) {
-	next, err := reader.Peek(2)
-	if err == nil && len(next) == 2 && next[0] == '[' && next[1] == '<' {
-		_, _ = reader.Discard(2)
+const escapeSequenceWait = 20 * time.Millisecond
+
+func readEscape(reader *bufio.Reader, input *os.File) (Input, bool) {
+	b, ok := peekEscapeByte(reader, input)
+	if !ok || b != '[' {
+		return Input{Key: "Escape"}, true
+	}
+	_, _ = reader.Discard(1)
+	code, ok := readEscapeByte(reader, input)
+	if !ok {
+		return Input{Key: "Escape"}, true
+	}
+	if code == '<' {
 		var sequence strings.Builder
 		for {
-			b, err := reader.ReadByte()
-			if err != nil {
-				return Input{}, false
+			b, ok := readEscapeByte(reader, input)
+			if !ok {
+				return Input{Key: "Escape"}, true
 			}
 			sequence.WriteByte(b)
 			if b == 'm' || b == 'M' {
@@ -328,17 +337,7 @@ func readEscape(reader *bufio.Reader) (Input, bool) {
 		if ok {
 			return Input{Mouse: &mouse}, true
 		}
-	}
-	b, err := reader.ReadByte()
-	if err != nil {
-		return Input{}, false
-	}
-	if b != '[' {
 		return Input{Key: "Escape"}, true
-	}
-	code, err := reader.ReadByte()
-	if err != nil {
-		return Input{}, false
 	}
 	switch code {
 	case 'A':
@@ -350,10 +349,48 @@ func readEscape(reader *bufio.Reader) (Input, bool) {
 	case 'D':
 		return Input{Key: "ArrowLeft"}, true
 	case '3':
-		_, _ = reader.ReadByte()
+		_, _ = readEscapeByte(reader, input)
 		return Input{Key: "Delete"}, true
 	}
 	return Input{Key: "Escape"}, true
+}
+
+func peekEscapeByte(reader *bufio.Reader, input *os.File) (byte, bool) {
+	if reader.Buffered() == 0 && input != nil && !waitReadable(input, escapeSequenceWait) {
+		return 0, false
+	}
+	data, err := reader.Peek(1)
+	if err != nil {
+		return 0, false
+	}
+	return data[0], true
+}
+
+func readEscapeByte(reader *bufio.Reader, input *os.File) (byte, bool) {
+	if _, ok := peekEscapeByte(reader, input); !ok {
+		return 0, false
+	}
+	b, err := reader.ReadByte()
+	if err != nil {
+		return 0, false
+	}
+	return b, true
+}
+
+func waitReadable(file *os.File, timeout time.Duration) bool {
+	if file == nil {
+		return false
+	}
+	milliseconds := int(timeout.Milliseconds())
+	if milliseconds < 1 {
+		milliseconds = 1
+	}
+	fds := []unix.PollFd{{
+		Fd:     int32(file.Fd()),
+		Events: unix.POLLIN,
+	}}
+	n, err := unix.Poll(fds, milliseconds)
+	return err == nil && n > 0 && fds[0].Revents&unix.POLLIN != 0
 }
 
 func parseSGRMouse(sequence string) (Mouse, bool) {
@@ -425,22 +462,25 @@ func Header(pageURL string, loading bool, width int, edit *AddressEdit) string {
 	return fit(out.String(), width)
 }
 
-func Footer(message string, addressEditing, keyboardMode, mouseMode bool, width int) string {
+func Footer(message string, addressEditing, vimMode, mouseMode bool, width int) string {
 	mode := "NORMAL"
+	if vimMode {
+		mode = "VIM"
+	}
 	if addressEditing {
 		mode = "ADDRESS"
 	}
 	if message == "" {
 		if addressEditing {
 			message = "Enter open | Esc cancel | arrows move | C-u clear"
-		} else if keyboardMode && mouseMode {
-			message = "keyboard on | mouse on | page keys | Esc keyboard off"
-		} else if keyboardMode {
-			message = "keyboard on | page keys | Esc keyboard off"
+		} else if vimMode && mouseMode {
+			message = "mouse on | i normal | m hide mouse | j/k/h/l scroll | o address | </> nav | q quit"
+		} else if vimMode {
+			message = "i normal | m mouse | j/k/h/l scroll | o address | </> nav | +/-/0 zoom | r/R redraw/reload | q quit"
 		} else if mouseMode {
-			message = "mouse on | click move | repeat click opens | m hide | normal keys"
+			message = "mouse on | page keys | Esc vim | click move | repeat click opens"
 		} else {
-			message = "i keyboard | m mouse | j/k/h/l scroll | o address | </> nav | +/-/0 zoom | r/R redraw/reload | q quit"
+			message = "page keys | Esc vim"
 		}
 	}
 	return fit(" "+mode+"  "+message, width)

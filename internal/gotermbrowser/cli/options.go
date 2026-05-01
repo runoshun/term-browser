@@ -328,9 +328,9 @@ Options:
   -h, --help
 
 Keys:
-  i enable page keyboard, m toggle virtual mouse, o edit address, q quit.
-  With page keyboard: keys are sent to the page; Esc sends Escape and disables it.
-  With virtual mouse: first click moves, repeat click in the same cell clicks.
+  Vim mode: i normal, m toggle virtual mouse, j/k/h/l scroll, o edit address, q quit.
+  Normal mode: keys are sent to the page; Esc sends Escape and returns to vim mode.
+  Virtual mouse can be shown in either normal or vim mode. First click moves it; repeat click in the same cell clicks.
 
 AI-facing term-browser cmd, snapshot refs, and Playwright locator operations are not part of go-term-browser.
 `

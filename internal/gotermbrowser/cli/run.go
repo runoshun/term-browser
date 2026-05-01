@@ -13,20 +13,25 @@ import (
 )
 
 type app struct {
-	addressEdit  *terminal.AddressEdit
-	interactive  bool
-	keyboardMode bool
-	lastMessage  string
-	mouseMode    bool
-	options      Options
-	renderer     renderers.Renderer
-	renderState  renderers.State
-	runtime      *browser.Runtime
-	session      *terminal.Session
-	stderr       io.Writer
-	stdout       io.Writer
-	virtualMouse virtualMouse
+	addressEdit    *terminal.AddressEdit
+	interactive    bool
+	lastMessage    string
+	mouseMode      bool
+	navigationMode string
+	options        Options
+	renderer       renderers.Renderer
+	renderState    renderers.State
+	runtime        *browser.Runtime
+	session        *terminal.Session
+	stderr         io.Writer
+	stdout         io.Writer
+	virtualMouse   virtualMouse
 }
+
+const (
+	navigationModeNormal = "normal"
+	navigationModeVim    = "vim"
+)
 
 type virtualMouse struct {
 	Active     bool
@@ -145,13 +150,13 @@ func (a *app) loop() error {
 }
 
 func (a *app) processInput(input terminal.Input, inputs <-chan terminal.Input, frame *int) (bool, error) {
-	input, normalBatch := a.coalesceNormalInput(input, inputs)
+	input, vimBatch := a.coalesceVimInput(input, inputs)
 	wasAddressEditing := a.addressEdit != nil && input.Mouse == nil
 	quit := false
 	var err error
 	switch {
-	case normalBatch != nil:
-		quit, err = a.handleNormalBatch(*normalBatch)
+	case vimBatch != nil:
+		quit, err = a.handleVimBatch(*vimBatch)
 	default:
 		quit, err = a.handleInput(input)
 	}
@@ -172,17 +177,17 @@ func (a *app) processInput(input terminal.Input, inputs <-chan terminal.Input, f
 	return false, nil
 }
 
-type normalInputBatch struct {
+type vimInputBatch struct {
 	redraw  bool
 	scrollX int
 	scrollY int
 }
 
-func (a *app) coalesceNormalInput(first terminal.Input, inputs <-chan terminal.Input) (terminal.Input, *normalInputBatch) {
-	if !a.isNormalMode() {
+func (a *app) coalesceVimInput(first terminal.Input, inputs <-chan terminal.Input) (terminal.Input, *vimInputBatch) {
+	if a.addressEdit != nil || !a.isVimMode() {
 		return first, nil
 	}
-	batch, ok := a.normalBatchForInput(first)
+	batch, ok := a.vimBatchForInput(first)
 	if !ok {
 		return first, nil
 	}
@@ -192,7 +197,7 @@ func (a *app) coalesceNormalInput(first terminal.Input, inputs <-chan terminal.I
 			if !ok {
 				return terminal.Input{}, &batch
 			}
-			nextBatch, ok := a.normalBatchForInput(next)
+			nextBatch, ok := a.vimBatchForInput(next)
 			if !ok {
 				return next, nil
 			}
@@ -203,41 +208,41 @@ func (a *app) coalesceNormalInput(first terminal.Input, inputs <-chan terminal.I
 	}
 }
 
-func (a *app) isNormalMode() bool {
-	return a.addressEdit == nil && !a.keyboardMode
+func (a *app) isVimMode() bool {
+	return a.navigationMode != navigationModeNormal
 }
 
-func (a *app) normalBatchForInput(input terminal.Input) (normalInputBatch, bool) {
+func (a *app) vimBatchForInput(input terminal.Input) (vimInputBatch, bool) {
 	if input.Mouse != nil {
-		return normalInputBatch{}, false
+		return vimInputBatch{}, false
 	}
 	switch input.Key {
 	case "j":
-		return normalInputBatch{scrollY: a.options.KeyScrollPixels}, true
+		return vimInputBatch{scrollY: a.options.KeyScrollPixels}, true
 	case "k":
-		return normalInputBatch{scrollY: -a.options.KeyScrollPixels}, true
+		return vimInputBatch{scrollY: -a.options.KeyScrollPixels}, true
 	case "h":
-		return normalInputBatch{scrollX: -a.options.KeyScrollPixels}, true
+		return vimInputBatch{scrollX: -a.options.KeyScrollPixels}, true
 	case "l":
-		return normalInputBatch{scrollX: a.options.KeyScrollPixels}, true
+		return vimInputBatch{scrollX: a.options.KeyScrollPixels}, true
 	case "Ctrl-f":
-		return normalInputBatch{scrollY: a.layout().ViewportHeight / 2}, true
+		return vimInputBatch{scrollY: a.layout().ViewportHeight / 2}, true
 	case "Ctrl-b":
-		return normalInputBatch{scrollY: -a.layout().ViewportHeight / 2}, true
+		return vimInputBatch{scrollY: -a.layout().ViewportHeight / 2}, true
 	case "r":
-		return normalInputBatch{redraw: true}, true
+		return vimInputBatch{redraw: true}, true
 	default:
-		return normalInputBatch{}, false
+		return vimInputBatch{}, false
 	}
 }
 
-func (b *normalInputBatch) merge(next normalInputBatch) {
+func (b *vimInputBatch) merge(next vimInputBatch) {
 	b.redraw = b.redraw || next.redraw
 	b.scrollX += next.scrollX
 	b.scrollY += next.scrollY
 }
 
-func (a *app) handleNormalBatch(batch normalInputBatch) (bool, error) {
+func (a *app) handleVimBatch(batch vimInputBatch) (bool, error) {
 	if batch.redraw {
 		a.lastMessage = "redraw"
 	}
@@ -287,7 +292,7 @@ func (a *app) renderFrame(frame int) error {
 
 func (a *app) renderDisplay(output, pageURL string, loading bool, layout terminal.Layout) {
 	header := terminal.Header(pageURL, loading, layout.Cols, a.addressEdit)
-	footer := terminal.Footer(a.lastMessage, a.addressEdit != nil, a.keyboardMode, a.mouseMode, layout.Cols)
+	footer := terminal.Footer(a.lastMessage, a.addressEdit != nil, a.isVimMode(), a.mouseMode, layout.Cols)
 	if !a.interactive {
 		if layout.HeaderRows > 0 {
 			a.writeDisplayLine(header)
@@ -361,14 +366,14 @@ func (a *app) handleInput(input terminal.Input) (bool, error) {
 	if a.addressEdit != nil {
 		return false, a.handleAddressInput(input)
 	}
-	if a.keyboardMode {
-		return false, a.handleKeyboardInput(input)
+	if !a.isVimMode() {
+		return false, a.handleNormalModeInput(input)
 	}
 	switch input.Key {
 	case "q", "Ctrl-c", "Ctrl-d":
 		return true, nil
 	case "i":
-		a.keyboardMode = true
+		a.navigationMode = navigationModeNormal
 	case "m":
 		return false, a.toggleMouseMode()
 	case "o":
@@ -415,9 +420,9 @@ func (a *app) handleInput(input terminal.Input) (bool, error) {
 	return false, nil
 }
 
-func (a *app) handleKeyboardInput(input terminal.Input) error {
+func (a *app) handleNormalModeInput(input terminal.Input) error {
 	if input.Key == "Escape" {
-		a.keyboardMode = false
+		a.navigationMode = navigationModeVim
 		return a.runtime.Press("Escape")
 	}
 	if input.IsText && input.Text != "" {
