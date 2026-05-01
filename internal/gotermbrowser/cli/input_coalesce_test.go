@@ -86,18 +86,23 @@ func TestCoalesceNormalInputAggregatesInMouseMode(t *testing.T) {
 	}
 }
 
-func TestCoalesceNormalInputAggregatesWheel(t *testing.T) {
+func TestCoalesceNormalInputSkipsWheel(t *testing.T) {
 	application := app{options: DefaultOptions()}
 	inputs := bufferedInputs(terminal.Input{Mouse: &terminal.Mouse{Action: "wheel", Button: "wheelUp"}})
-	_, batch := application.coalesceNormalInput(
-		terminal.Input{Mouse: &terminal.Mouse{Action: "wheel", Button: "wheelDown"}},
-		inputs,
-	)
-	if batch == nil {
-		t.Fatal("expected normal wheel batch")
+	input, batch := application.coalesceNormalInput(terminal.Input{Mouse: &terminal.Mouse{Action: "wheel", Button: "wheelDown"}}, inputs)
+	if batch != nil {
+		t.Fatalf("expected no wheel batch, got %+v", batch)
 	}
-	if batch.scrollY != 0 {
-		t.Fatalf("expected opposite wheel events to cancel, got %+v", batch)
+	if input.Mouse == nil || input.Mouse.Button != "wheelDown" {
+		t.Fatalf("expected first wheel input to be preserved, got %+v", input)
+	}
+	select {
+	case next := <-inputs:
+		if next.Mouse == nil || next.Mouse.Button != "wheelUp" {
+			t.Fatalf("expected queued wheel input to remain untouched, got %+v", next)
+		}
+	default:
+		t.Fatal("expected queued wheel input to remain untouched")
 	}
 }
 

@@ -209,13 +209,7 @@ func (a *app) isNormalMode() bool {
 
 func (a *app) normalBatchForInput(input terminal.Input) (normalInputBatch, bool) {
 	if input.Mouse != nil {
-		if input.Mouse.Action != "wheel" {
-			return normalInputBatch{}, false
-		}
-		if input.Mouse.Button == "wheelUp" {
-			return normalInputBatch{scrollY: -a.options.WheelScrollPixels}, true
-		}
-		return normalInputBatch{scrollY: a.options.WheelScrollPixels}, true
+		return normalInputBatch{}, false
 	}
 	switch input.Key {
 	case "j":
