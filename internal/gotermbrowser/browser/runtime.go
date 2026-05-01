@@ -3,6 +3,7 @@ package browser
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -28,6 +29,12 @@ type Options struct {
 	ProfileDir           string
 	Timezone             string
 }
+
+const (
+	renderReadyWaitMilliseconds  = 250
+	scrollStableWaitMilliseconds = 350
+	waitContextSlack             = 500 * time.Millisecond
+)
 
 type Runtime struct {
 	cancel      context.CancelFunc
@@ -360,11 +367,45 @@ func (r *Runtime) applyZoomLocked() error {
 }
 
 func (r *Runtime) waitForRenderReadyLocked() error {
-	return chromedp.Run(r.ctx, chromedp.Evaluate(`new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))`, nil))
+	return r.evaluateBestEffortWait(waitForRenderReadyScript(), renderReadyWaitMilliseconds)
 }
 
 func (r *Runtime) waitForScrollStableLocked() error {
-	return chromedp.Run(r.ctx, chromedp.Evaluate(`new Promise(resolve => {
+	return r.evaluateBestEffortWait(waitForScrollStableScript(), scrollStableWaitMilliseconds)
+}
+
+func (r *Runtime) evaluateBestEffortWait(script string, timeoutMilliseconds int) error {
+	ctx, cancel := context.WithTimeout(r.ctx, time.Duration(timeoutMilliseconds)*time.Millisecond+waitContextSlack)
+	defer cancel()
+	err := chromedp.Run(ctx, chromedp.Evaluate(script, nil))
+	if err != nil && errors.Is(ctx.Err(), context.DeadlineExceeded) {
+		return nil
+	}
+	return err
+}
+
+func waitForRenderReadyScript() string {
+	return fmt.Sprintf(`new Promise(resolve => {
+let done = false;
+const finish = () => {
+  if (done) return;
+  done = true;
+  resolve();
+};
+setTimeout(finish, %d);
+requestAnimationFrame(() => requestAnimationFrame(finish));
+})`, renderReadyWaitMilliseconds)
+}
+
+func waitForScrollStableScript() string {
+	return fmt.Sprintf(`new Promise(resolve => {
+let done = false;
+const finish = () => {
+  if (done) return;
+  done = true;
+  resolve();
+};
+setTimeout(finish, %d);
 const position = () => {
   const scroller = document.scrollingElement || document.documentElement;
   return scroller.scrollLeft + "," + scroller.scrollTop;
@@ -372,14 +413,15 @@ const position = () => {
 let previous = position();
 let stable = 0;
 const tick = () => {
+  if (done) return;
   const current = position();
   stable = current === previous ? stable + 1 : 0;
   previous = current;
-  if (stable >= 2) return resolve();
+  if (stable >= 2) return finish();
   requestAnimationFrame(tick);
 };
 requestAnimationFrame(tick);
-})`, nil))
+})`, scrollStableWaitMilliseconds)
 }
 
 func launchArgs(value map[string]any) []string {

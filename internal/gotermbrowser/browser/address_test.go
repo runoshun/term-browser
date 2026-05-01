@@ -83,6 +83,17 @@ func TestVirtualMouseOverlayScriptContainsCoordinates(t *testing.T) {
 	}
 }
 
+func TestBestEffortWaitScriptsHaveTimeoutFallbacks(t *testing.T) {
+	render := waitForRenderReadyScript()
+	if !strings.Contains(render, "setTimeout") || !strings.Contains(render, "requestAnimationFrame") {
+		t.Fatalf("expected render wait script to include timeout and frame wait, got %q", render)
+	}
+	scroll := waitForScrollStableScript()
+	if !strings.Contains(scroll, "setTimeout") || !strings.Contains(scroll, "requestAnimationFrame(tick)") {
+		t.Fatalf("expected scroll wait script to include timeout and frame loop, got %q", scroll)
+	}
+}
+
 type fakeError string
 
 func (f fakeError) Error() string {
