@@ -292,7 +292,8 @@ Options:
   -h, --help
 
 Keys:
-  i input mode, m toggle virtual mouse, o edit address, q quit.
+  i enable page keyboard, m toggle virtual mouse, o edit address, q quit.
+  With page keyboard: keys are sent to the page; Esc sends Escape and disables it.
   With virtual mouse: first click moves, repeat click in the same cell clicks.
 
 AI-facing term-browser cmd, snapshot refs, and Playwright locator operations are not part of go-term-browser.

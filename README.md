@@ -132,8 +132,8 @@ keyboard and mouse console:
 - Left click in the page: click the page at the terminal cell position.
 - Mouse wheel: scroll down/up.
 - `o`: edit the header address bar.
-- `i`: enter input mode. Text keys are sent to the page; `Esc` is sent to the
-  page and returns to normal mode.
+- `i`: enable page keyboard input. Keys are sent to the page; `Esc` is sent to
+  the page and disables page keyboard input.
 - `j` / `k` / `h` / `l`: scroll down/up/left/right.
 - `g` / `G`: scroll to top/bottom.
 - `Ctrl-f` / `Ctrl-b`: scroll down/up by half a screen.

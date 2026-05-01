@@ -57,6 +57,13 @@ func TestFooterShowsMouseMode(t *testing.T) {
 	}
 }
 
+func TestFooterShowsKeyboardToggleAsNormalMode(t *testing.T) {
+	footer := Footer("", false, true, false, 80)
+	if !strings.Contains(footer, "NORMAL") || strings.Contains(footer, "INPUT") || !strings.Contains(footer, "keyboard on") {
+		t.Fatalf("expected keyboard toggle footer, got %q", footer)
+	}
+}
+
 func TestBrowserPointUsesCellCenter(t *testing.T) {
 	layout := Layout{
 		Cols:           10,

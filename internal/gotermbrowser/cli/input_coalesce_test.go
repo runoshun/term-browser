@@ -63,6 +63,15 @@ func TestCoalesceNormalInputSkipsNonNormalModes(t *testing.T) {
 	default:
 		t.Fatal("expected queued input to remain untouched")
 	}
+	application = app{keyboardMode: true, options: DefaultOptions()}
+	inputs = bufferedInputs(terminal.Input{Key: "k"})
+	input, batch = application.coalesceNormalInput(terminal.Input{Key: "j"}, inputs)
+	if batch != nil {
+		t.Fatalf("expected no batch while keyboard navigation is enabled, got %+v", batch)
+	}
+	if input.Key != "j" {
+		t.Fatalf("expected first input to be preserved, got %+v", input)
+	}
 }
 
 func TestCoalesceNormalInputAggregatesInMouseMode(t *testing.T) {
@@ -135,6 +144,15 @@ func TestAddressEditPreservesVirtualMouseOverlay(t *testing.T) {
 	}
 	if application.virtualMouse.ClickArmed {
 		t.Fatalf("expected address edit to disarm click, got %+v", application.virtualMouse)
+	}
+}
+
+func TestAddressEditPreservesKeyboardMode(t *testing.T) {
+	application := testMouseModeApp()
+	application.keyboardMode = true
+	application.startAddressEdit("https://example.com")
+	if !application.keyboardMode {
+		t.Fatal("expected page keyboard toggle to remain enabled")
 	}
 }
 

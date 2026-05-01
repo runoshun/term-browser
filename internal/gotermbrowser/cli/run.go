@@ -14,8 +14,8 @@ import (
 
 type app struct {
 	addressEdit  *terminal.AddressEdit
-	inputMode    bool
 	interactive  bool
+	keyboardMode bool
 	lastMessage  string
 	mouseMode    bool
 	options      Options
@@ -203,7 +203,7 @@ func (a *app) coalesceNormalInput(first terminal.Input, inputs <-chan terminal.I
 }
 
 func (a *app) isNormalMode() bool {
-	return a.addressEdit == nil && !a.inputMode
+	return a.addressEdit == nil && !a.keyboardMode
 }
 
 func (a *app) normalBatchForInput(input terminal.Input) (normalInputBatch, bool) {
@@ -292,7 +292,7 @@ func (a *app) renderFrame(frame int) error {
 
 func (a *app) renderDisplay(output, pageURL string, loading bool, layout terminal.Layout) {
 	header := terminal.Header(pageURL, loading, layout.Cols, a.addressEdit)
-	footer := terminal.Footer(a.lastMessage, a.addressEdit != nil, a.inputMode, a.mouseMode, layout.Cols)
+	footer := terminal.Footer(a.lastMessage, a.addressEdit != nil, a.keyboardMode, a.mouseMode, layout.Cols)
 	if !a.interactive {
 		if layout.HeaderRows > 0 {
 			a.writeDisplayLine(header)
@@ -366,15 +366,14 @@ func (a *app) handleInput(input terminal.Input) (bool, error) {
 	if a.addressEdit != nil {
 		return false, a.handleAddressInput(input)
 	}
-	if a.inputMode {
-		return false, a.handlePageInput(input)
+	if a.keyboardMode {
+		return false, a.handleKeyboardInput(input)
 	}
 	switch input.Key {
 	case "q", "Ctrl-c", "Ctrl-d":
 		return true, nil
 	case "i":
-		a.inputMode = true
-		a.lastMessage = "input mode"
+		a.keyboardMode = true
 	case "m":
 		return false, a.toggleMouseMode()
 	case "o":
@@ -421,9 +420,9 @@ func (a *app) handleInput(input terminal.Input) (bool, error) {
 	return false, nil
 }
 
-func (a *app) handlePageInput(input terminal.Input) error {
+func (a *app) handleKeyboardInput(input terminal.Input) error {
 	if input.Key == "Escape" {
-		a.inputMode = false
+		a.keyboardMode = false
 		return a.runtime.Press("Escape")
 	}
 	if input.IsText && input.Text != "" {
@@ -444,7 +443,6 @@ func (a *app) toggleMouseMode() error {
 
 func (a *app) startMouseMode() error {
 	a.mouseMode = true
-	a.inputMode = false
 	layout := a.layout()
 	a.ensureVirtualMouse(layout)
 	a.virtualMouse.ClickArmed = false
@@ -635,7 +633,6 @@ func browserCell(mouse terminal.Mouse, layout terminal.Layout) (int, int, bool) 
 func (a *app) startAddressEdit(text string) {
 	a.virtualMouse.ClickArmed = false
 	a.addressEdit = &terminal.AddressEdit{Cursor: len(text), Text: text}
-	a.inputMode = false
 }
 
 func (a *app) layout() terminal.Layout {
