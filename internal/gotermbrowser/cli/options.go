@@ -291,6 +291,10 @@ Options:
   --no-display
   -h, --help
 
+Keys:
+  i input mode, m mouse mode, o edit address, q quit.
+  In mouse mode: h/j/k/l or arrows move, Enter/Space click, Esc normal.
+
 AI-facing term-browser cmd, snapshot refs, and Playwright locator operations are not part of go-term-browser.
 `
 }

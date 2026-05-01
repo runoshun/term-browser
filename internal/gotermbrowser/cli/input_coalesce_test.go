@@ -65,6 +65,18 @@ func TestCoalesceNormalInputSkipsNonNormalModes(t *testing.T) {
 	}
 }
 
+func TestCoalesceNormalInputSkipsMouseMode(t *testing.T) {
+	application := app{mouseMode: true, options: DefaultOptions()}
+	inputs := bufferedInputs(terminal.Input{Key: "k"})
+	input, batch := application.coalesceNormalInput(terminal.Input{Key: "j"}, inputs)
+	if batch != nil {
+		t.Fatalf("expected no batch while in mouse mode, got %+v", batch)
+	}
+	if input.Key != "j" {
+		t.Fatalf("expected first input to be preserved, got %+v", input)
+	}
+}
+
 func TestCoalesceNormalInputAggregatesWheel(t *testing.T) {
 	application := app{options: DefaultOptions()}
 	inputs := bufferedInputs(terminal.Input{Mouse: &terminal.Mouse{Action: "wheel", Button: "wheelUp"}})
@@ -77,6 +89,21 @@ func TestCoalesceNormalInputAggregatesWheel(t *testing.T) {
 	}
 	if batch.scrollY != 0 {
 		t.Fatalf("expected opposite wheel events to cancel, got %+v", batch)
+	}
+}
+
+func TestVirtualMouseInitializesAndClampsToViewport(t *testing.T) {
+	application := app{}
+	layout := terminal.Layout{ViewportHeight: 80, ViewportWidth: 120}
+	application.ensureVirtualMouse(layout)
+	if !application.virtualMouse.Active || application.virtualMouse.X != 60 || application.virtualMouse.Y != 40 {
+		t.Fatalf("unexpected initial virtual mouse: %+v", application.virtualMouse)
+	}
+	application.virtualMouse.X = 999
+	application.virtualMouse.Y = -5
+	application.ensureVirtualMouse(layout)
+	if application.virtualMouse.X != 119 || application.virtualMouse.Y != 0 {
+		t.Fatalf("expected clamped virtual mouse, got %+v", application.virtualMouse)
 	}
 }
 

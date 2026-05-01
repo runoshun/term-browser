@@ -3,6 +3,7 @@ package browser
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/chromedp/chromedp/kb"
@@ -69,6 +70,16 @@ func TestNormalizeKeyUsesChromedpSpecialKeyConstants(t *testing.T) {
 				t.Fatalf("normalizeKey(%q) = %q, want %q", input, got, want)
 			}
 		})
+	}
+}
+
+func TestVirtualMouseOverlayScriptContainsCoordinates(t *testing.T) {
+	script := virtualMouseOverlayScript(12, 34)
+	if !strings.Contains(script, `left: "12px"`) || !strings.Contains(script, `top: "34px"`) {
+		t.Fatalf("expected virtual mouse coordinates in script, got %q", script)
+	}
+	if !strings.Contains(script, `pointerEvents: "none"`) {
+		t.Fatalf("expected pointer-events none in script, got %q", script)
 	}
 }
 

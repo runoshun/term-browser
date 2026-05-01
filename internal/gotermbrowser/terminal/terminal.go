@@ -425,8 +425,11 @@ func Header(pageURL string, loading bool, width int, edit *AddressEdit) string {
 	return fit(out.String(), width)
 }
 
-func Footer(message string, addressEditing, inputMode bool, width int) string {
+func Footer(message string, addressEditing, inputMode, mouseMode bool, width int) string {
 	mode := "NORMAL"
+	if mouseMode {
+		mode = "MOUSE"
+	}
 	if inputMode {
 		mode = "INPUT"
 	}
@@ -438,8 +441,10 @@ func Footer(message string, addressEditing, inputMode bool, width int) string {
 			message = "Enter open | Esc cancel | arrows move | C-u clear"
 		} else if inputMode {
 			message = "typing to page | Esc normal"
+		} else if mouseMode {
+			message = "h/j/k/l or arrows move | Enter click | Esc normal"
 		} else {
-			message = "i input | j/k/h/l scroll | o address | </> nav | +/-/0 zoom | r/R redraw/reload | q quit"
+			message = "i input | m mouse | j/k/h/l scroll | o address | </> nav | +/-/0 zoom | r/R redraw/reload | q quit"
 		}
 	}
 	return fit(" "+mode+"  "+message, width)

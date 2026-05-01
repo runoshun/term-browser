@@ -224,6 +224,25 @@ func (r *Runtime) Click(x, y int) error {
 	return r.waitForRenderReadyLocked()
 }
 
+func (r *Runtime) MoveMouse(x, y int) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if err := chromedp.Run(r.ctx, chromedp.ActionFunc(func(ctx context.Context) error {
+		return input.DispatchMouseEvent(input.MouseMoved, float64(x), float64(y)).Do(ctx)
+	}), chromedp.Evaluate(virtualMouseOverlayScript(x, y), nil)); err != nil {
+		return err
+	}
+	return r.waitForRenderReadyLocked()
+}
+
+func (r *Runtime) HideVirtualMouse() error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return chromedp.Run(r.ctx, chromedp.Evaluate(`(() => {
+document.getElementById("term-browser-virtual-mouse")?.remove();
+})()`, nil))
+}
+
 func (r *Runtime) ScrollBy(deltaX, deltaY int) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -385,6 +404,33 @@ func splitLaunchArg(arg string) (string, any) {
 		return before, after
 	}
 	return arg, true
+}
+
+func virtualMouseOverlayScript(x, y int) string {
+	return fmt.Sprintf(`(() => {
+const id = "term-browser-virtual-mouse";
+let cursor = document.getElementById(id);
+if (!cursor) {
+  cursor = document.createElement("div");
+  cursor.id = id;
+  document.documentElement.appendChild(cursor);
+}
+Object.assign(cursor.style, {
+  position: "fixed",
+  left: "%dpx",
+  top: "%dpx",
+  width: "13px",
+  height: "13px",
+  transform: "translate(-50%%, -50%%)",
+  border: "2px solid #00e5ff",
+  borderRadius: "999px",
+  background: "rgba(0, 0, 0, 0.18)",
+  boxShadow: "0 0 0 1px rgba(0, 0, 0, 0.85), 0 0 8px rgba(0, 229, 255, 0.9)",
+  boxSizing: "border-box",
+  pointerEvents: "none",
+  zIndex: "2147483647"
+});
+})()`, x, y)
 }
 
 func normalizeKey(key string) string {

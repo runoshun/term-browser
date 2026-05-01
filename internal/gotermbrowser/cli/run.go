@@ -13,17 +13,25 @@ import (
 )
 
 type app struct {
-	addressEdit *terminal.AddressEdit
-	inputMode   bool
-	interactive bool
-	lastMessage string
-	options     Options
-	renderer    renderers.Renderer
-	renderState renderers.State
-	runtime     *browser.Runtime
-	session     *terminal.Session
-	stderr      io.Writer
-	stdout      io.Writer
+	addressEdit  *terminal.AddressEdit
+	inputMode    bool
+	interactive  bool
+	lastMessage  string
+	mouseMode    bool
+	options      Options
+	renderer     renderers.Renderer
+	renderState  renderers.State
+	runtime      *browser.Runtime
+	session      *terminal.Session
+	stderr       io.Writer
+	stdout       io.Writer
+	virtualMouse virtualMouse
+}
+
+type virtualMouse struct {
+	Active bool
+	X      int
+	Y      int
 }
 
 func Run(argv []string, stdout, stderr io.Writer) error {
@@ -181,7 +189,7 @@ func (a *app) coalesceNormalInput(first terminal.Input, inputs <-chan terminal.I
 }
 
 func (a *app) isNormalMode() bool {
-	return a.addressEdit == nil && !a.inputMode
+	return a.addressEdit == nil && !a.inputMode && !a.mouseMode
 }
 
 func (a *app) normalBatchForInput(input terminal.Input) (normalInputBatch, bool) {
@@ -235,6 +243,11 @@ func (a *app) renderFrame(frame int) error {
 	if err := a.runtime.Resize(layout.ViewportWidth, layout.ViewportHeight); err != nil {
 		return err
 	}
+	if a.mouseMode {
+		if err := a.syncVirtualMouse(layout); err != nil {
+			return err
+		}
+	}
 	pageURL := a.runtime.CurrentURL()
 	loading := a.runtime.IsLoading()
 	screenshot, err := a.runtime.Screenshot()
@@ -265,7 +278,7 @@ func (a *app) renderFrame(frame int) error {
 
 func (a *app) renderDisplay(output, pageURL string, loading bool, layout terminal.Layout) {
 	header := terminal.Header(pageURL, loading, layout.Cols, a.addressEdit)
-	footer := terminal.Footer(a.lastMessage, a.addressEdit != nil, a.inputMode, layout.Cols)
+	footer := terminal.Footer(a.lastMessage, a.addressEdit != nil, a.inputMode, a.mouseMode, layout.Cols)
 	if !a.interactive {
 		if layout.HeaderRows > 0 {
 			a.writeDisplayLine(header)
@@ -339,12 +352,17 @@ func (a *app) handleInput(input terminal.Input) (bool, error) {
 	if a.inputMode {
 		return false, a.handlePageInput(input)
 	}
+	if a.mouseMode {
+		return a.handleMouseModeInput(input)
+	}
 	switch input.Key {
 	case "q", "Ctrl-c", "Ctrl-d":
 		return true, nil
 	case "i":
 		a.inputMode = true
 		a.lastMessage = "input mode"
+	case "m":
+		return false, a.startMouseMode()
 	case "o":
 		a.startAddressEdit(a.runtime.CurrentURL())
 	case "j":
@@ -401,6 +419,73 @@ func (a *app) handlePageInput(input terminal.Input) error {
 		return a.runtime.Press(input.Key)
 	}
 	return nil
+}
+
+func (a *app) handleMouseModeInput(input terminal.Input) (bool, error) {
+	switch input.Key {
+	case "q", "Ctrl-c", "Ctrl-d":
+		return true, nil
+	case "Escape":
+		a.mouseMode = false
+		a.lastMessage = "normal mode"
+		return false, a.runtime.HideVirtualMouse()
+	case "Enter", " ", "Space":
+		return false, a.runtime.Click(a.virtualMouse.X, a.virtualMouse.Y)
+	case "h", "ArrowLeft":
+		return false, a.moveVirtualMouse(-a.mouseStepX(), 0)
+	case "l", "ArrowRight":
+		return false, a.moveVirtualMouse(a.mouseStepX(), 0)
+	case "k", "ArrowUp":
+		return false, a.moveVirtualMouse(0, -a.mouseStepY())
+	case "j", "ArrowDown":
+		return false, a.moveVirtualMouse(0, a.mouseStepY())
+	case "r":
+		a.lastMessage = "redraw"
+	}
+	return false, nil
+}
+
+func (a *app) startMouseMode() error {
+	a.mouseMode = true
+	a.inputMode = false
+	layout := a.layout()
+	a.ensureVirtualMouse(layout)
+	a.lastMessage = virtualMouseMessage(a.virtualMouse)
+	return a.runtime.MoveMouse(a.virtualMouse.X, a.virtualMouse.Y)
+}
+
+func (a *app) syncVirtualMouse(layout terminal.Layout) error {
+	a.ensureVirtualMouse(layout)
+	return a.runtime.MoveMouse(a.virtualMouse.X, a.virtualMouse.Y)
+}
+
+func (a *app) moveVirtualMouse(deltaX, deltaY int) error {
+	layout := a.layout()
+	a.ensureVirtualMouse(layout)
+	a.virtualMouse.X = clampInt(a.virtualMouse.X+deltaX, 0, layout.ViewportWidth-1)
+	a.virtualMouse.Y = clampInt(a.virtualMouse.Y+deltaY, 0, layout.ViewportHeight-1)
+	a.lastMessage = virtualMouseMessage(a.virtualMouse)
+	return a.runtime.MoveMouse(a.virtualMouse.X, a.virtualMouse.Y)
+}
+
+func (a *app) ensureVirtualMouse(layout terminal.Layout) {
+	if !a.virtualMouse.Active {
+		a.virtualMouse = virtualMouse{
+			Active: true,
+			X:      layout.ViewportWidth / 2,
+			Y:      layout.ViewportHeight / 2,
+		}
+	}
+	a.virtualMouse.X = clampInt(a.virtualMouse.X, 0, layout.ViewportWidth-1)
+	a.virtualMouse.Y = clampInt(a.virtualMouse.Y, 0, layout.ViewportHeight-1)
+}
+
+func (a *app) mouseStepX() int {
+	return positiveInt(int(a.layout().CellWidth+0.5), 1)
+}
+
+func (a *app) mouseStepY() int {
+	return positiveInt(int(a.layout().CellHeight+0.5), 1)
 }
 
 func (a *app) handleAddressInput(input terminal.Input) error {
@@ -476,6 +561,10 @@ func (a *app) handleMouse(mouse terminal.Mouse) error {
 }
 
 func (a *app) startAddressEdit(text string) {
+	if a.mouseMode && a.runtime != nil {
+		_ = a.runtime.HideVirtualMouse()
+	}
+	a.mouseMode = false
 	a.addressEdit = &terminal.AddressEdit{Cursor: len(text), Text: text}
 	a.inputMode = false
 }
@@ -486,4 +575,28 @@ func (a *app) layout() terminal.Layout {
 		Width:  a.options.Cell.Width,
 		Height: a.options.Cell.Height,
 	})
+}
+
+func virtualMouseMessage(mouse virtualMouse) string {
+	return fmt.Sprintf("mouse %d,%d", mouse.X, mouse.Y)
+}
+
+func clampInt(value, min, max int) int {
+	if max < min {
+		return min
+	}
+	if value < min {
+		return min
+	}
+	if value > max {
+		return max
+	}
+	return value
+}
+
+func positiveInt(value, fallback int) int {
+	if value > 0 {
+		return value
+	}
+	return fallback
 }
