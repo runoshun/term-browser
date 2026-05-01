@@ -47,7 +47,7 @@ func New(name string) (Renderer, error) {
 	case "braille":
 		return textRenderer{name: "braille", mode: "braille"}, nil
 	case "sixel":
-		return nil, fmt.Errorf("renderer sixel is not supported by go-term-browser")
+		return nil, fmt.Errorf("renderer sixel is not supported by term-browser")
 	default:
 		return nil, fmt.Errorf("unknown renderer: %s", name)
 	}

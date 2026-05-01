@@ -9,7 +9,7 @@ import (
 func TestHeaderShowsNavigationButtonsWithoutProductLabel(t *testing.T) {
 	header := Header("https://example.com", false, 40, nil, HeaderState{})
 	plain := stripANSI(header)
-	if strings.Contains(plain, "go-term-browser") {
+	if strings.Contains(plain, "term-browser") {
 		t.Fatalf("expected header without product label, got %q", plain)
 	}
 	if !strings.HasPrefix(plain, " <   >   ○   https://example.com") {

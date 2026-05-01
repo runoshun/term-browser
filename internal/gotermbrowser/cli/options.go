@@ -59,7 +59,7 @@ func DefaultOptions() Options {
 		KeyScrollPixels:      240,
 		Locale:               os.Getenv("TERM_BROWSER_LOCALE"),
 		NavigationTimeout:    durationFromEnv("TERM_BROWSER_NAVIGATION_TIMEOUT", 10*time.Second),
-		ProfileDir:           firstNonEmpty(os.Getenv("TERM_BROWSER_PROFILE_DIR"), "~/.local/share/term-browser/go-profiles/default"),
+		ProfileDir:           firstNonEmpty(os.Getenv("TERM_BROWSER_PROFILE_DIR"), "~/.local/share/term-browser/profiles/default"),
 		Renderer:             "auto",
 		ReservedRows:         2,
 		Timezone:             os.Getenv("TERM_BROWSER_TIMEZONE"),
@@ -184,7 +184,7 @@ func ParseArgs(argv []string) (Options, error) {
 			}
 			index = next
 		case "--browser-channel", "--playwright-package":
-			return options, fmt.Errorf("%s is Playwright-specific and is not supported by go-term-browser; use --browser-path", arg)
+			return options, fmt.Errorf("%s is Playwright-specific and is not supported; use --browser-path", arg)
 		case "--headful":
 			options.Headless = false
 			index++
@@ -297,7 +297,7 @@ func (o Options) CDPEndpoint() string {
 
 func Usage() string {
 	return `Usage:
-  go-term-browser <url-or-html-file> [options]
+  term-browser <url-or-html-file> [options]
 
 Options:
   --interval <seconds>       Refresh interval. Default: 5.
@@ -334,7 +334,7 @@ Keys:
   Vim mode: i normal, m toggle virtual mouse, j/k/h/l scroll, o edit address, q quit.
   Virtual mouse can be shown in either normal or vim mode. First click moves it; repeat click in the same cell clicks.
 
-AI-facing term-browser cmd, snapshot refs, and Playwright locator operations are not part of go-term-browser.
+AI-facing term-browser cmd, snapshot refs, and Playwright locator operations are not supported.
 `
 }
 

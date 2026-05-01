@@ -36,9 +36,9 @@ func TestParseArgsSmoke(t *testing.T) {
 	}
 }
 
-func TestDefaultProfileDirIsSeparateForGoBinary(t *testing.T) {
+func TestDefaultProfileDir(t *testing.T) {
 	options := DefaultOptions()
-	if options.ProfileDir != "~/.local/share/term-browser/go-profiles/default" {
+	if options.ProfileDir != "~/.local/share/term-browser/profiles/default" {
 		t.Fatalf("unexpected default profile dir: %s", options.ProfileDir)
 	}
 }
