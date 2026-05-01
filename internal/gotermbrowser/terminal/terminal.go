@@ -50,7 +50,6 @@ type AddressEdit struct {
 
 type HeaderState struct {
 	MouseMode bool
-	VimMode   bool
 }
 
 type Input struct {
@@ -520,6 +519,17 @@ func HeaderAction(mouse Mouse, layout Layout) string {
 	return ""
 }
 
+func FooterAction(mouse Mouse, layout Layout) string {
+	if layout.FooterRows < 1 || layout.Rows < 1 || mouse.Y != layout.Rows {
+		return ""
+	}
+	col := mouse.X - 1
+	if col >= 0 && col < 8 {
+		return "navigation"
+	}
+	return ""
+}
+
 type headerControlSegment struct {
 	action string
 	label  string
@@ -527,23 +537,16 @@ type headerControlSegment struct {
 }
 
 func headerControlSegments(state HeaderState) []headerControlSegment {
-	modeLabel := " vim  "
-	if !state.VimMode {
-		modeLabel = "normal"
-	}
-	mouseLabel := "mouse-"
+	mouseLabel := "○"
 	if state.MouseMode {
-		mouseLabel = "mouse+"
+		mouseLabel = "◉"
 	}
 	return []headerControlSegment{
 		{action: "back", label: " < ", width: 3},
 		{label: " ", width: 1},
 		{action: "forward", label: " > ", width: 3},
 		{label: " ", width: 1},
-		{action: "navigation", label: modeLabel, width: 6},
-		{label: " ", width: 1},
-		{action: "mouse", label: mouseLabel, width: 6},
-		{label: " ", width: 1},
+		{action: "mouse", label: mouseLabel, width: 1},
 	}
 }
 

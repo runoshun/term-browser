@@ -328,7 +328,7 @@ Options:
   -h, --help
 
 Keys:
-  Header buttons toggle back/forward, vim/normal, mouse, and address edit.
+  Header buttons toggle back/forward, mouse, and address edit; footer mode toggles vim/normal.
   Vim mode: i normal, m toggle virtual mouse, j/k/h/l scroll, o edit address, q quit.
   Normal mode: keys are sent to the page; Esc sends Escape and returns to vim mode.
   Virtual mouse can be shown in either normal or vim mode. First click moves it; repeat click in the same cell clicks.

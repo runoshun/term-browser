@@ -7,31 +7,31 @@ import (
 )
 
 func TestHeaderShowsNavigationButtonsWithoutProductLabel(t *testing.T) {
-	header := Header("https://example.com", false, 48, nil, HeaderState{VimMode: true})
+	header := Header("https://example.com", false, 40, nil, HeaderState{})
 	if strings.Contains(header, "go-term-browser") {
 		t.Fatalf("expected header without product label, got %q", header)
 	}
-	if !strings.HasPrefix(header, " <   >   vim   mouse-  https://example.com") {
-		t.Fatalf("expected navigation, mode, mouse, and address controls, got %q", header)
+	if !strings.HasPrefix(header, " <   >  ○ https://example.com") {
+		t.Fatalf("expected navigation, mouse, and address controls, got %q", header)
 	}
 }
 
-func TestHeaderShowsNormalMouseState(t *testing.T) {
-	header := Header("https://example.com", false, 48, nil, HeaderState{MouseMode: true})
-	if !strings.HasPrefix(header, " <   >  normal mouse+  https://example.com") {
-		t.Fatalf("expected normal and mouse-on controls, got %q", header)
+func TestHeaderShowsMouseOnState(t *testing.T) {
+	header := Header("https://example.com", false, 40, nil, HeaderState{MouseMode: true})
+	if !strings.HasPrefix(header, " <   >  ◉ https://example.com") {
+		t.Fatalf("expected mouse-on control, got %q", header)
 	}
 }
 
 func TestHeaderShowsEditableAddress(t *testing.T) {
-	header := Header("https://example.com", false, 44, &AddressEdit{Text: "https://example.com", Cursor: 8}, HeaderState{VimMode: true})
-	if !strings.HasPrefix(header, " <   >   vim   mouse-  https://█example.com") {
+	header := Header("https://example.com", false, 32, &AddressEdit{Text: "https://example.com", Cursor: 8}, HeaderState{})
+	if !strings.HasPrefix(header, " <   >  ○ https://█example.com") {
 		t.Fatalf("expected editable address cursor, got %q", header)
 	}
 }
 
 func TestHeaderActionMatchesNavigationButtonColumns(t *testing.T) {
-	layout := Layout{Cols: 48, HeaderRows: 1}
+	layout := Layout{Cols: 40, HeaderRows: 1}
 	cases := []struct {
 		name string
 		x    int
@@ -41,12 +41,8 @@ func TestHeaderActionMatchesNavigationButtonColumns(t *testing.T) {
 		{name: "back spacer", x: 4, want: ""},
 		{name: "forward", x: 6, want: "forward"},
 		{name: "forward spacer", x: 8, want: ""},
-		{name: "navigation", x: 9, want: "navigation"},
-		{name: "navigation edge", x: 14, want: "navigation"},
-		{name: "navigation spacer", x: 15, want: ""},
-		{name: "mouse", x: 16, want: "mouse"},
-		{name: "mouse edge", x: 21, want: "mouse"},
-		{name: "address", x: 23, want: "address"},
+		{name: "mouse", x: 9, want: "mouse"},
+		{name: "address", x: 10, want: "address"},
 	}
 	for _, tt := range cases {
 		t.Run(tt.name, func(t *testing.T) {
@@ -60,6 +56,34 @@ func TestHeaderActionMatchesNavigationButtonColumns(t *testing.T) {
 func TestHeaderActionIsDisabledWhenHeaderHidden(t *testing.T) {
 	if got := HeaderAction(Mouse{X: 2, Y: 1}, Layout{Cols: 40}); got != "" {
 		t.Fatalf("HeaderAction() = %q, want empty when header is hidden", got)
+	}
+}
+
+func TestFooterActionMatchesModeColumns(t *testing.T) {
+	layout := Layout{Cols: 40, FooterRows: 1, Rows: 10}
+	cases := []struct {
+		name string
+		x    int
+		y    int
+		want string
+	}{
+		{name: "mode", x: 2, y: 10, want: "navigation"},
+		{name: "mode edge", x: 8, y: 10, want: "navigation"},
+		{name: "footer message", x: 9, y: 10, want: ""},
+		{name: "not footer", x: 2, y: 9, want: ""},
+	}
+	for _, tt := range cases {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := FooterAction(Mouse{X: tt.x, Y: tt.y}, layout); got != tt.want {
+				t.Fatalf("FooterAction() = %q, want %q", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestFooterActionIsDisabledWhenFooterHidden(t *testing.T) {
+	if got := FooterAction(Mouse{X: 2, Y: 10}, Layout{Cols: 40, Rows: 10}); got != "" {
+		t.Fatalf("FooterAction() = %q, want empty when footer is hidden", got)
 	}
 }
 

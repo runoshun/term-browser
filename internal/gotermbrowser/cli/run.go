@@ -332,7 +332,6 @@ func (a *app) renderHeaderOnly() {
 func (a *app) headerState() terminal.HeaderState {
 	return terminal.HeaderState{
 		MouseMode: a.mouseMode,
-		VimMode:   a.isVimMode(),
 	}
 }
 
@@ -577,14 +576,18 @@ func (a *app) handleMouse(mouse terminal.Mouse) error {
 	if mouse.Action != "press" || mouse.Button != "left" {
 		return nil
 	}
+	if a.addressEdit == nil {
+		switch terminal.FooterAction(mouse, layout) {
+		case "navigation":
+			a.toggleNavigationMode()
+			return nil
+		}
+	}
 	switch terminal.HeaderAction(mouse, layout) {
 	case "back":
 		return a.afterPageChange(a.runtime.Back())
 	case "forward":
 		return a.afterPageChange(a.runtime.Forward())
-	case "navigation":
-		a.toggleNavigationMode()
-		return nil
 	case "mouse":
 		return a.toggleMouseMode()
 	case "address":
@@ -606,7 +609,7 @@ func (a *app) handleVirtualMouseClick(mouse terminal.Mouse) error {
 		return nil
 	}
 	layout := a.layout()
-	if terminal.HeaderAction(mouse, layout) != "" {
+	if terminal.HeaderAction(mouse, layout) != "" || terminal.FooterAction(mouse, layout) != "" {
 		return a.handleMouse(mouse)
 	}
 	x, y, ok := terminal.BrowserPoint(mouse, layout)
