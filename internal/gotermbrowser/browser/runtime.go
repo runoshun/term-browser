@@ -14,6 +14,7 @@ import (
 	"github.com/chromedp/cdproto/input"
 	"github.com/chromedp/cdproto/page"
 	"github.com/chromedp/chromedp"
+	"github.com/chromedp/chromedp/kb"
 )
 
 type Options struct {
@@ -387,13 +388,43 @@ func splitLaunchArg(arg string) (string, any) {
 }
 
 func normalizeKey(key string) string {
+	switch key {
+	case " ", "Space":
+		return " "
+	case "Backspace":
+		return kb.Backspace
+	case "Delete":
+		return kb.Delete
+	case "Enter", "Return":
+		return kb.Enter
+	case "Escape", "Esc":
+		return kb.Escape
+	case "Tab":
+		return kb.Tab
+	case "ArrowDown":
+		return kb.ArrowDown
+	case "ArrowLeft":
+		return kb.ArrowLeft
+	case "ArrowRight":
+		return kb.ArrowRight
+	case "ArrowUp":
+		return kb.ArrowUp
+	case "End":
+		return kb.End
+	case "Home":
+		return kb.Home
+	case "PageDown":
+		return kb.PageDown
+	case "PageUp":
+		return kb.PageUp
+	}
 	switch strings.ToLower(key) {
 	case "space":
 		return " "
 	case "esc":
-		return "Escape"
+		return kb.Escape
 	case "return":
-		return "Enter"
+		return kb.Enter
 	default:
 		return key
 	}

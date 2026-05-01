@@ -4,6 +4,8 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+
+	"github.com/chromedp/chromedp/kb"
 )
 
 func TestIsLocalFile(t *testing.T) {
@@ -41,6 +43,32 @@ func TestChromeLaunchErrorMentionsProfileLock(t *testing.T) {
 	message := chromeLaunchError(fakeError("Failed to create ProcessSingleton for SingletonLock"))
 	if message == "" || message == "Failed to create ProcessSingleton for SingletonLock" {
 		t.Fatalf("expected enriched profile lock error, got %q", message)
+	}
+}
+
+func TestNormalizeKeyUsesChromedpSpecialKeyConstants(t *testing.T) {
+	cases := map[string]string{
+		"ArrowDown":  kb.ArrowDown,
+		"ArrowLeft":  kb.ArrowLeft,
+		"ArrowRight": kb.ArrowRight,
+		"ArrowUp":    kb.ArrowUp,
+		"Backspace":  kb.Backspace,
+		"Delete":     kb.Delete,
+		"End":        kb.End,
+		"Enter":      kb.Enter,
+		"Escape":     kb.Escape,
+		"Home":       kb.Home,
+		"PageDown":   kb.PageDown,
+		"PageUp":     kb.PageUp,
+		"Space":      " ",
+		"Tab":        kb.Tab,
+	}
+	for input, want := range cases {
+		t.Run(input, func(t *testing.T) {
+			if got := normalizeKey(input); got != want {
+				t.Fatalf("normalizeKey(%q) = %q, want %q", input, got, want)
+			}
+		})
 	}
 }
 
