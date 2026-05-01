@@ -10,6 +10,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
 	"unicode/utf8"
 
 	"golang.org/x/sys/unix"
@@ -457,10 +458,10 @@ func Header(pageURL string, loading bool, width int, edit *AddressEdit, state He
 		body = " " + body
 	}
 	if addressWidth > 0 {
-		out.WriteString(fit(body, addressWidth))
+		out.WriteString(styleAddressBar(fit(body, addressWidth)))
 	}
 	if loadingWidth > 0 {
-		out.WriteString(fit(" *", loadingWidth))
+		out.WriteString(styleHeaderButton(fit(" *", loadingWidth)))
 	}
 	return fit(out.String(), width)
 }
@@ -474,19 +475,82 @@ func Footer(message string, addressEditing, vimMode, mouseMode bool, width int) 
 		mode = "ADDRESS"
 	}
 	if message == "" {
-		if addressEditing {
-			message = "Enter open | Esc cancel | arrows move | C-u clear"
-		} else if vimMode && mouseMode {
-			message = "mouse on | i normal | m hide mouse | j/k/h/l scroll | o address | </> nav | q quit"
-		} else if vimMode {
-			message = "i normal | m mouse | j/k/h/l scroll | o address | </> nav | +/-/0 zoom | r/R redraw/reload | q quit"
-		} else if mouseMode {
-			message = "mouse on | page keys | Esc vim | click move | repeat click opens"
-		} else {
-			message = "page keys | Esc vim"
+		message = defaultFooterMessage(addressEditing, vimMode, mouseMode)
+	} else {
+		message = styleFooterMessage(message)
+	}
+	modeBlock := styleFooterMode(fit(" "+mode+" ", footerModeWidth))
+	return fit(modeBlock+message, width)
+}
+
+func defaultFooterMessage(addressEditing, vimMode, mouseMode bool) string {
+	if addressEditing {
+		return footerHints([]footerHint{
+			{key: "Enter", text: "open"},
+			{key: "Esc", text: "cancel"},
+			{key: "arrows", text: "move"},
+			{key: "C-u", text: "clear"},
+		})
+	}
+	if vimMode && mouseMode {
+		return footerHints([]footerHint{
+			{state: "mouse on"},
+			{key: "i", text: "normal"},
+			{key: "m", text: "hide mouse"},
+			{key: "j/k/h/l", text: "scroll"},
+			{key: "o", text: "address"},
+			{key: "</>", text: "nav"},
+			{key: "q", text: "quit"},
+		})
+	}
+	if vimMode {
+		return footerHints([]footerHint{
+			{key: "i", text: "normal"},
+			{key: "m", text: "mouse"},
+			{key: "j/k/h/l", text: "scroll"},
+			{key: "o", text: "address"},
+			{key: "</>", text: "nav"},
+			{key: "+/-/0", text: "zoom"},
+			{key: "r/R", text: "redraw/reload"},
+			{key: "q", text: "quit"},
+		})
+	}
+	if mouseMode {
+		return footerHints([]footerHint{
+			{state: "mouse on"},
+			{text: "page keys"},
+			{key: "Esc", text: "vim"},
+			{text: "click move"},
+			{text: "repeat click opens"},
+		})
+	}
+	return footerHints([]footerHint{
+		{text: "page keys"},
+		{key: "Esc", text: "vim"},
+	})
+}
+
+type footerHint struct {
+	key   string
+	state string
+	text  string
+}
+
+func footerHints(hints []footerHint) string {
+	parts := make([]string, 0, len(hints))
+	for _, hint := range hints {
+		switch {
+		case hint.state != "":
+			parts = append(parts, styleFooterState(hint.state))
+		case hint.key != "" && hint.text != "":
+			parts = append(parts, styleFooterKey(hint.key)+" "+styleFooterText(hint.text))
+		case hint.key != "":
+			parts = append(parts, styleFooterKey(hint.key))
+		case hint.text != "":
+			parts = append(parts, styleFooterText(hint.text))
 		}
 	}
-	return fit(" "+mode+"  "+message, width)
+	return strings.Join(parts, styleFooterSeparator(" | "))
 }
 
 func BrowserPoint(mouse Mouse, layout Layout) (int, int, bool) {
@@ -542,11 +606,12 @@ func headerControlSegments(state HeaderState) []headerControlSegment {
 		mouseLabel = "◉"
 	}
 	return []headerControlSegment{
-		{action: "back", label: " < ", width: 3},
+		{action: "back", label: styleHeaderButton(" < "), width: 3},
 		{label: " ", width: 1},
-		{action: "forward", label: " > ", width: 3},
+		{action: "forward", label: styleHeaderButton(" > "), width: 3},
 		{label: " ", width: 1},
-		{action: "mouse", label: mouseLabel, width: 1},
+		{action: "mouse", label: styleHeaderButton(mouseLabel), width: 1},
+		{label: " ", width: 1},
 	}
 }
 
@@ -574,30 +639,148 @@ func editableAddress(edit *AddressEdit) string {
 	return " " + string(text)
 }
 
+const (
+	ansiReset = "\x1b[0m"
+
+	ansiHeaderButtonStyle    = "\x1b[38;2;235;241;247m\x1b[48;2;46;58;73m"
+	ansiAddressBarStyle      = "\x1b[38;2;226;233;240m\x1b[48;2;26;34;45m"
+	ansiFooterKeyStyle       = "\x1b[1m\x1b[38;2;127;203;255m"
+	ansiFooterMessageStyle   = "\x1b[38;2;246;196;116m"
+	ansiFooterModeStyle      = "\x1b[1m\x1b[38;2;18;24;33m\x1b[48;2;127;166;229m"
+	ansiFooterSeparatorStyle = "\x1b[38;2;88;101;118m"
+	ansiFooterStateStyle     = "\x1b[1m\x1b[38;2;126;211;166m"
+	ansiFooterTextStyle      = "\x1b[38;2;188;198;211m"
+
+	footerModeWidth = 8
+)
+
+func styleHeaderButton(value string) string {
+	return ansiStyle(ansiHeaderButtonStyle, value)
+}
+
+func styleAddressBar(value string) string {
+	return ansiStyle(ansiAddressBarStyle, value)
+}
+
+func styleFooterKey(value string) string {
+	return ansiStyle(ansiFooterKeyStyle, value)
+}
+
+func styleFooterMessage(value string) string {
+	return ansiStyle(ansiFooterMessageStyle, value)
+}
+
+func styleFooterMode(value string) string {
+	return ansiStyle(ansiFooterModeStyle, value)
+}
+
+func styleFooterSeparator(value string) string {
+	return ansiStyle(ansiFooterSeparatorStyle, value)
+}
+
+func styleFooterState(value string) string {
+	return ansiStyle(ansiFooterStateStyle, value)
+}
+
+func styleFooterText(value string) string {
+	return ansiStyle(ansiFooterTextStyle, value)
+}
+
+func ansiStyle(style, value string) string {
+	if value == "" {
+		return ""
+	}
+	return style + value + ansiReset
+}
+
 func outVisibleWidth(value string) int {
-	return len([]rune(value))
+	width := 0
+	for i := 0; i < len(value); {
+		if next, ok := skipANSI(value, i); ok {
+			i = next
+			continue
+		}
+		r, size := utf8.DecodeRuneInString(value[i:])
+		if r == utf8.RuneError && size == 0 {
+			break
+		}
+		width++
+		i += size
+	}
+	return width
 }
 
 func fit(value string, width int) string {
 	if width <= 0 {
 		return value
 	}
-	runes := []rune(value)
-	if len(runes) > width {
-		return string(runes[:width])
+	visibleWidth := outVisibleWidth(value)
+	if visibleWidth > width {
+		return clip(value, width)
 	}
-	return value + strings.Repeat(" ", width-len(runes))
+	return value + strings.Repeat(" ", width-visibleWidth)
 }
 
 func clip(value string, width int) string {
 	if width <= 0 {
 		return ""
 	}
-	runes := []rune(value)
-	if len(runes) > width {
-		return string(runes[:width])
+	var out strings.Builder
+	visibleWidth := 0
+	hadANSI := false
+	for i := 0; i < len(value) && visibleWidth < width; {
+		if next, ok := skipANSI(value, i); ok {
+			out.WriteString(value[i:next])
+			hadANSI = true
+			i = next
+			continue
+		}
+		r, size := utf8.DecodeRuneInString(value[i:])
+		if r == utf8.RuneError && size == 0 {
+			break
+		}
+		out.WriteRune(r)
+		visibleWidth++
+		i += size
 	}
-	return value
+	clipped := out.String()
+	if hadANSI && !strings.HasSuffix(clipped, ansiReset) {
+		clipped += ansiReset
+	}
+	return clipped
+}
+
+func skipANSI(value string, index int) (int, bool) {
+	if index+1 >= len(value) || value[index] != '\x1b' || value[index+1] != '[' {
+		return index, false
+	}
+	for i := index + 2; i < len(value); i++ {
+		if isANSIFinalByte(rune(value[i])) {
+			return i + 1, true
+		}
+	}
+	return len(value), true
+}
+
+func isANSIFinalByte(r rune) bool {
+	return r >= 0x40 && r <= 0x7e && !unicode.IsDigit(r) && r != ';'
+}
+
+func stripANSI(value string) string {
+	var out strings.Builder
+	for i := 0; i < len(value); {
+		if next, ok := skipANSI(value, i); ok {
+			i = next
+			continue
+		}
+		r, size := utf8.DecodeRuneInString(value[i:])
+		if r == utf8.RuneError && size == 0 {
+			break
+		}
+		out.WriteRune(r)
+		i += size
+	}
+	return out.String()
 }
 
 func minInt(a, b int) int {

@@ -8,25 +8,32 @@ import (
 
 func TestHeaderShowsNavigationButtonsWithoutProductLabel(t *testing.T) {
 	header := Header("https://example.com", false, 40, nil, HeaderState{})
-	if strings.Contains(header, "go-term-browser") {
-		t.Fatalf("expected header without product label, got %q", header)
+	plain := stripANSI(header)
+	if strings.Contains(plain, "go-term-browser") {
+		t.Fatalf("expected header without product label, got %q", plain)
 	}
-	if !strings.HasPrefix(header, " <   >  ○ https://example.com") {
-		t.Fatalf("expected navigation, mouse, and address controls, got %q", header)
+	if !strings.HasPrefix(plain, " <   >  ○  https://example.com") {
+		t.Fatalf("expected navigation, mouse, and address controls, got %q", plain)
+	}
+	if !strings.Contains(header, ansiHeaderButtonStyle) || !strings.Contains(header, ansiAddressBarStyle) {
+		t.Fatalf("expected styled header controls and address bar, got %q", header)
+	}
+	if got := outVisibleWidth(header); got != 40 {
+		t.Fatalf("outVisibleWidth(header) = %d, want 40", got)
 	}
 }
 
 func TestHeaderShowsMouseOnState(t *testing.T) {
 	header := Header("https://example.com", false, 40, nil, HeaderState{MouseMode: true})
-	if !strings.HasPrefix(header, " <   >  ◉ https://example.com") {
-		t.Fatalf("expected mouse-on control, got %q", header)
+	if !strings.HasPrefix(stripANSI(header), " <   >  ◉  https://example.com") {
+		t.Fatalf("expected mouse-on control, got %q", stripANSI(header))
 	}
 }
 
 func TestHeaderShowsEditableAddress(t *testing.T) {
 	header := Header("https://example.com", false, 32, &AddressEdit{Text: "https://example.com", Cursor: 8}, HeaderState{})
-	if !strings.HasPrefix(header, " <   >  ○ https://█example.com") {
-		t.Fatalf("expected editable address cursor, got %q", header)
+	if !strings.HasPrefix(stripANSI(header), " <   >  ○  https://█example.com") {
+		t.Fatalf("expected editable address cursor, got %q", stripANSI(header))
 	}
 }
 
@@ -42,7 +49,8 @@ func TestHeaderActionMatchesNavigationButtonColumns(t *testing.T) {
 		{name: "forward", x: 6, want: "forward"},
 		{name: "forward spacer", x: 8, want: ""},
 		{name: "mouse", x: 9, want: "mouse"},
-		{name: "address", x: 10, want: "address"},
+		{name: "mouse spacer", x: 10, want: ""},
+		{name: "address", x: 11, want: "address"},
 	}
 	for _, tt := range cases {
 		t.Run(tt.name, func(t *testing.T) {
@@ -89,29 +97,53 @@ func TestFooterActionIsDisabledWhenFooterHidden(t *testing.T) {
 
 func TestFooterShowsVimMode(t *testing.T) {
 	footer := Footer("", false, true, false, 80)
-	if !strings.Contains(footer, "VIM") || !strings.Contains(footer, "j/k/h/l") || !strings.Contains(footer, "i normal") {
-		t.Fatalf("expected vim footer, got %q", footer)
+	plain := stripANSI(footer)
+	if !strings.Contains(plain, "VIM") || !strings.Contains(plain, "j/k/h/l") || !strings.Contains(plain, "i normal") {
+		t.Fatalf("expected vim footer, got %q", plain)
+	}
+	if !strings.Contains(footer, ansiFooterModeStyle) || !strings.Contains(footer, ansiFooterKeyStyle) || !strings.Contains(footer, ansiFooterTextStyle) {
+		t.Fatalf("expected styled footer mode, keys, and descriptions, got %q", footer)
+	}
+	if got := outVisibleWidth(footer); got != 80 {
+		t.Fatalf("outVisibleWidth(footer) = %d, want 80", got)
 	}
 }
 
 func TestFooterShowsNormalMode(t *testing.T) {
 	footer := Footer("", false, false, false, 80)
-	if !strings.Contains(footer, "NORMAL") || strings.Contains(footer, "INPUT") || !strings.Contains(footer, "page keys") || !strings.Contains(footer, "Esc vim") {
-		t.Fatalf("expected normal footer, got %q", footer)
+	plain := stripANSI(footer)
+	if !strings.Contains(plain, "NORMAL") || strings.Contains(plain, "INPUT") || !strings.Contains(plain, "page keys") || !strings.Contains(plain, "Esc vim") {
+		t.Fatalf("expected normal footer, got %q", plain)
 	}
 }
 
 func TestFooterCombinesNormalModeAndMouse(t *testing.T) {
 	footer := Footer("", false, false, true, 80)
-	if !strings.Contains(footer, "NORMAL") || !strings.Contains(footer, "mouse on") || !strings.Contains(footer, "repeat click") {
-		t.Fatalf("expected normal mouse footer, got %q", footer)
+	plain := stripANSI(footer)
+	if !strings.Contains(plain, "NORMAL") || !strings.Contains(plain, "mouse on") || !strings.Contains(plain, "repeat click") {
+		t.Fatalf("expected normal mouse footer, got %q", plain)
 	}
 }
 
 func TestFooterCombinesVimModeAndMouse(t *testing.T) {
 	footer := Footer("", false, true, true, 80)
-	if !strings.Contains(footer, "VIM") || !strings.Contains(footer, "mouse on") || !strings.Contains(footer, "m hide mouse") {
-		t.Fatalf("expected vim mouse footer, got %q", footer)
+	plain := stripANSI(footer)
+	if !strings.Contains(plain, "VIM") || !strings.Contains(plain, "mouse on") || !strings.Contains(plain, "m hide mouse") {
+		t.Fatalf("expected vim mouse footer, got %q", plain)
+	}
+}
+
+func TestANSIWidthAndClipIgnoreEscapeSequences(t *testing.T) {
+	styled := styleHeaderButton(" abc ")
+	if got := outVisibleWidth(styled); got != 5 {
+		t.Fatalf("outVisibleWidth() = %d, want 5", got)
+	}
+	clipped := clip(styled, 3)
+	if plain := stripANSI(clipped); plain != " ab" {
+		t.Fatalf("clip() plain = %q, want %q", plain, " ab")
+	}
+	if !strings.HasSuffix(clipped, ansiReset) {
+		t.Fatalf("expected clipped styled text to end with reset, got %q", clipped)
 	}
 }
 
