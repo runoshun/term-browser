@@ -52,6 +52,7 @@ func Run(argv []string, stdout, stderr io.Writer) error {
 	runtime, err := browser.New(browser.Options{
 		BrowserLaunchOptions: options.BrowserLaunchOptions,
 		BrowserPath:          options.BrowserPath,
+		CDPURL:               options.CDPEndpoint(),
 		DeviceScaleFactor:    options.DeviceScaleFactor,
 		Headless:             options.Headless,
 		Locale:               options.Locale,

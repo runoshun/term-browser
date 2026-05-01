@@ -19,6 +19,8 @@ type Options struct {
 	AltScreen            string
 	BrowserLaunchOptions map[string]any
 	BrowserPath          string
+	CDPPort              int
+	CDPURL               string
 	Cell                 CellOption
 	ClearEachFrame       bool
 	Cols                 int
@@ -46,6 +48,8 @@ func DefaultOptions() Options {
 		AltScreen:            "auto",
 		BrowserLaunchOptions: map[string]any{},
 		BrowserPath:          firstNonEmpty(os.Getenv("TERM_BROWSER_BROWSER_PATH"), os.Getenv("CHROME_PATH"), os.Getenv("PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH")),
+		CDPPort:              positiveIntFromEnv("TERM_BROWSER_CDP_PORT", 0),
+		CDPURL:               strings.TrimSpace(os.Getenv("TERM_BROWSER_CDP_URL")),
 		Cell:                 CellOption{Mode: "auto", Width: 10, Height: 20},
 		Console:              true,
 		DeviceScaleFactor:    1,
@@ -149,6 +153,23 @@ func ParseArgs(argv []string) (Options, error) {
 				return options, err
 			}
 			options.BrowserPath = value
+			index = next
+		case "--cdp-url":
+			value, next, err := readValue(argv, index, arg)
+			if err != nil {
+				return options, err
+			}
+			options.CDPURL = strings.TrimSpace(value)
+			index = next
+		case "--cdp-port":
+			value, next, err := readValue(argv, index, arg)
+			if err != nil {
+				return options, err
+			}
+			options.CDPPort, err = parsePositiveInt(value, arg)
+			if err != nil {
+				return options, err
+			}
 			index = next
 		case "--browser-launch-options", "--chromium-launch-options":
 			value, next, err := readValue(argv, index, arg)
@@ -258,7 +279,20 @@ func ParseArgs(argv []string) (Options, error) {
 	if options.Target == "" && !options.Help {
 		options.Target = "about:blank"
 	}
+	if options.CDPURL != "" && options.CDPPort > 0 {
+		return options, fmt.Errorf("--cdp-url and --cdp-port cannot be used together")
+	}
 	return options, nil
+}
+
+func (o Options) CDPEndpoint() string {
+	if o.CDPURL != "" {
+		return o.CDPURL
+	}
+	if o.CDPPort > 0 {
+		return fmt.Sprintf("http://127.0.0.1:%d/", o.CDPPort)
+	}
+	return ""
 }
 
 func Usage() string {
@@ -275,6 +309,8 @@ Options:
   --device-scale-factor <n>  Chromium device scale factor. Default: 1.
   --profile-dir <path>       Persistent browser profile directory.
   --browser-path <path>      Use an explicit Chromium/Chrome executable.
+  --cdp-url <url>            Connect to a running Chrome CDP endpoint.
+  --cdp-port <port>          Connect to a running Chrome on 127.0.0.1:<port>.
   --browser-launch-options <json>
                              Extra Chromium launch options as JSON. "args" are appended.
   --headful                  Launch a visible browser window instead of headless mode.
@@ -360,6 +396,18 @@ func durationFromEnv(name string, fallback time.Duration) time.Duration {
 		return fallback
 	}
 	return time.Duration(ms) * time.Millisecond
+}
+
+func positiveIntFromEnv(name string, fallback int) int {
+	value := strings.TrimSpace(os.Getenv(name))
+	if value == "" {
+		return fallback
+	}
+	number, err := strconv.Atoi(value)
+	if err != nil || number <= 0 {
+		return fallback
+	}
+	return number
 }
 
 func firstNonEmpty(values ...string) string {

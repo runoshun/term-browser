@@ -94,3 +94,36 @@ func TestParseArgsRejectsPlaywrightSpecificOptions(t *testing.T) {
 		t.Fatal("expected --browser-channel to be rejected")
 	}
 }
+
+func TestParseArgsSupportsCDPPort(t *testing.T) {
+	t.Setenv("TERM_BROWSER_CDP_URL", "")
+	t.Setenv("TERM_BROWSER_CDP_PORT", "")
+	options, err := ParseArgs([]string{"https://example.com", "--cdp-port", "9222"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if options.CDPEndpoint() != "http://127.0.0.1:9222/" {
+		t.Fatalf("unexpected CDP endpoint: %s", options.CDPEndpoint())
+	}
+}
+
+func TestParseArgsSupportsCDPURL(t *testing.T) {
+	t.Setenv("TERM_BROWSER_CDP_URL", "")
+	t.Setenv("TERM_BROWSER_CDP_PORT", "")
+	options, err := ParseArgs([]string{"--cdp-url", "ws://127.0.0.1:9222/devtools/browser/abc"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if options.CDPEndpoint() != "ws://127.0.0.1:9222/devtools/browser/abc" {
+		t.Fatalf("unexpected CDP endpoint: %s", options.CDPEndpoint())
+	}
+}
+
+func TestParseArgsRejectsMultipleCDPEndpoints(t *testing.T) {
+	t.Setenv("TERM_BROWSER_CDP_URL", "")
+	t.Setenv("TERM_BROWSER_CDP_PORT", "")
+	_, err := ParseArgs([]string{"--cdp-url", "http://127.0.0.1:9222/", "--cdp-port", "9223"})
+	if err == nil {
+		t.Fatal("expected conflicting CDP endpoint options to be rejected")
+	}
+}

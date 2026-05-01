@@ -89,16 +89,22 @@ go run ./cmd/go-term-browser --help
 go run ./cmd/go-term-browser examples/demo.html --once --no-display
 go run ./cmd/go-term-browser examples/demo.html --once --renderer block --cols 40 --rows 12 --no-console
 go run ./cmd/go-term-browser https://example.com --once --no-display
+google-chrome --remote-debugging-port=9222 --user-data-dir=/tmp/term-browser-cdp
+go run ./cmd/go-term-browser https://example.com --cdp-port 9222
 ```
 
 Supported Go renderers are `auto`, `kitty`, `iterm2`, `block`, `quadrant`, and
 `braille`. `sixel` is intentionally unsupported. Go options mirror the TUI
 subset of the TypeScript CLI, including `--interval`, `--frames`, `--once`,
 `--cols`, `--rows`, `--cell`, `--device-scale-factor`, `--profile-dir`,
-`--browser-path`, `--browser-launch-options`, `--headful`, `--locale`,
-`--timezone`, `--navigation-timeout`, `--reserved-rows`, `--wheel-scroll`,
-`--key-scroll`, `--renderer`, `--alt-screen`, `--no-alt-screen`,
-`--clear-each-frame`, `--no-console`, and `--no-display`.
+`--browser-path`, `--cdp-url`, `--cdp-port`, `--browser-launch-options`,
+`--headful`, `--locale`, `--timezone`, `--navigation-timeout`,
+`--reserved-rows`, `--wheel-scroll`, `--key-scroll`, `--renderer`,
+`--alt-screen`, `--no-alt-screen`, `--clear-each-frame`, `--no-console`, and
+`--no-display`.
+
+`--cdp-port` / `--cdp-url` connect to an already running Chrome with remote
+debugging enabled and operate a new tab in that browser session.
 
 Playwright-specific install and AI control features stay in the TypeScript
 version. `term-browser cmd`, snapshot refs such as `e5`, and Playwright locator

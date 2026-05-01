@@ -21,6 +21,7 @@ import (
 type Options struct {
 	BrowserLaunchOptions map[string]any
 	BrowserPath          string
+	CDPURL               string
 	Cwd                  string
 	DeviceScaleFactor    float64
 	Headless             bool
@@ -58,9 +59,42 @@ func New(options Options) (*Runtime, error) {
 			return nil, err
 		}
 	}
-	execPath, err := FindChrome(options.BrowserPath)
+	ctx, cancel, err := newContext(options)
 	if err != nil {
 		return nil, err
+	}
+	runtime := &Runtime{
+		cancel:      cancel,
+		ctx:         ctx,
+		cwd:         cwd,
+		deviceScale: defaultFloat(options.DeviceScaleFactor, 1),
+		navTimeout:  defaultDuration(options.NavigationTimeout, 10*time.Second),
+		zoom:        1,
+	}
+	if err := chromedp.Run(ctx); err != nil {
+		runtime.Close()
+		if strings.TrimSpace(options.CDPURL) != "" {
+			return nil, fmt.Errorf("failed to connect to Chrome at %s: %s", options.CDPURL, err)
+		}
+		return nil, fmt.Errorf("failed to launch Chrome: %s", chromeLaunchError(err))
+	}
+	if options.Timezone != "" {
+		_ = chromedp.Run(ctx, chromedp.ActionFunc(func(ctx context.Context) error {
+			return emulation.SetTimezoneOverride(options.Timezone).Do(ctx)
+		}))
+	}
+	return runtime, nil
+}
+
+func newContext(options Options) (context.Context, context.CancelFunc, error) {
+	if endpoint := strings.TrimSpace(options.CDPURL); endpoint != "" {
+		allocCtx, allocCancel := chromedp.NewRemoteAllocator(context.Background(), endpoint)
+		ctx, cancel := chromedp.NewContext(allocCtx)
+		return ctx, func() { cancel(); allocCancel() }, nil
+	}
+	execPath, err := FindChrome(options.BrowserPath)
+	if err != nil {
+		return nil, nil, err
 	}
 	allocatorOptions := append(chromedp.DefaultExecAllocatorOptions[:],
 		chromedp.ExecPath(execPath),
@@ -80,24 +114,7 @@ func New(options Options) (*Runtime, error) {
 	}
 	allocCtx, allocCancel := chromedp.NewExecAllocator(context.Background(), allocatorOptions...)
 	ctx, cancel := chromedp.NewContext(allocCtx)
-	runtime := &Runtime{
-		cancel:      func() { cancel(); allocCancel() },
-		ctx:         ctx,
-		cwd:         cwd,
-		deviceScale: defaultFloat(options.DeviceScaleFactor, 1),
-		navTimeout:  defaultDuration(options.NavigationTimeout, 10*time.Second),
-		zoom:        1,
-	}
-	if err := chromedp.Run(ctx); err != nil {
-		runtime.Close()
-		return nil, fmt.Errorf("failed to launch Chrome: %s", chromeLaunchError(err))
-	}
-	if options.Timezone != "" {
-		_ = chromedp.Run(ctx, chromedp.ActionFunc(func(ctx context.Context) error {
-			return emulation.SetTimezoneOverride(options.Timezone).Do(ctx)
-		}))
-	}
-	return runtime, nil
+	return ctx, func() { cancel(); allocCancel() }, nil
 }
 
 func (r *Runtime) Close() {
