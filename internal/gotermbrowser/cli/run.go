@@ -113,8 +113,15 @@ func (a *app) loop() error {
 			if !ok {
 				return nil
 			}
+			input, normalBatch := a.coalesceNormalInput(input, inputs)
 			wasAddressEditing := a.addressEdit != nil && input.Mouse == nil
-			quit, err := a.handleInput(input)
+			quit := false
+			var err error
+			if normalBatch != nil {
+				quit, err = a.handleNormalBatch(*normalBatch)
+			} else {
+				quit, err = a.handleInput(input)
+			}
 			if err != nil {
 				a.lastMessage = "error: " + err.Error()
 			}
@@ -140,6 +147,87 @@ func (a *app) loop() error {
 			frame++
 		}
 	}
+}
+
+type normalInputBatch struct {
+	redraw  bool
+	scrollX int
+	scrollY int
+}
+
+func (a *app) coalesceNormalInput(first terminal.Input, inputs <-chan terminal.Input) (terminal.Input, *normalInputBatch) {
+	if !a.isNormalMode() {
+		return first, nil
+	}
+	batch, ok := a.normalBatchForInput(first)
+	if !ok {
+		return first, nil
+	}
+	for {
+		select {
+		case next, ok := <-inputs:
+			if !ok {
+				return terminal.Input{}, &batch
+			}
+			nextBatch, ok := a.normalBatchForInput(next)
+			if !ok {
+				return next, nil
+			}
+			batch.merge(nextBatch)
+		default:
+			return terminal.Input{}, &batch
+		}
+	}
+}
+
+func (a *app) isNormalMode() bool {
+	return a.addressEdit == nil && !a.inputMode
+}
+
+func (a *app) normalBatchForInput(input terminal.Input) (normalInputBatch, bool) {
+	if input.Mouse != nil {
+		if input.Mouse.Action != "wheel" {
+			return normalInputBatch{}, false
+		}
+		if input.Mouse.Button == "wheelUp" {
+			return normalInputBatch{scrollY: -a.options.WheelScrollPixels}, true
+		}
+		return normalInputBatch{scrollY: a.options.WheelScrollPixels}, true
+	}
+	switch input.Key {
+	case "j":
+		return normalInputBatch{scrollY: a.options.KeyScrollPixels}, true
+	case "k":
+		return normalInputBatch{scrollY: -a.options.KeyScrollPixels}, true
+	case "h":
+		return normalInputBatch{scrollX: -a.options.KeyScrollPixels}, true
+	case "l":
+		return normalInputBatch{scrollX: a.options.KeyScrollPixels}, true
+	case "Ctrl-f":
+		return normalInputBatch{scrollY: a.layout().ViewportHeight / 2}, true
+	case "Ctrl-b":
+		return normalInputBatch{scrollY: -a.layout().ViewportHeight / 2}, true
+	case "r":
+		return normalInputBatch{redraw: true}, true
+	default:
+		return normalInputBatch{}, false
+	}
+}
+
+func (b *normalInputBatch) merge(next normalInputBatch) {
+	b.redraw = b.redraw || next.redraw
+	b.scrollX += next.scrollX
+	b.scrollY += next.scrollY
+}
+
+func (a *app) handleNormalBatch(batch normalInputBatch) (bool, error) {
+	if batch.redraw {
+		a.lastMessage = "redraw"
+	}
+	if batch.scrollX == 0 && batch.scrollY == 0 {
+		return false, nil
+	}
+	return false, a.runtime.ScrollBy(batch.scrollX, batch.scrollY)
 }
 
 func (a *app) renderFrame(frame int) error {
