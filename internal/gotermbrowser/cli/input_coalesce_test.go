@@ -1,13 +1,14 @@
 package cli
 
 import (
+	"errors"
 	"testing"
 
 	"term-browser/internal/gotermbrowser/terminal"
 )
 
 func TestCoalesceVimInputAggregatesScroll(t *testing.T) {
-	application := app{options: DefaultOptions()}
+	application := app{navigationMode: navigationModeVim, options: DefaultOptions()}
 	inputs := bufferedInputs(
 		terminal.Input{Key: "j"},
 		terminal.Input{Key: "k"},
@@ -23,7 +24,7 @@ func TestCoalesceVimInputAggregatesScroll(t *testing.T) {
 }
 
 func TestCoalesceVimInputPrioritizesStateChangingKey(t *testing.T) {
-	application := app{options: DefaultOptions()}
+	application := app{navigationMode: navigationModeVim, options: DefaultOptions()}
 	inputs := bufferedInputs(
 		terminal.Input{Key: "o"},
 		terminal.Input{Key: "a", Text: "a", IsText: true},
@@ -75,7 +76,7 @@ func TestCoalesceVimInputSkipsNonVimModes(t *testing.T) {
 }
 
 func TestCoalesceVimInputAggregatesInMouseMode(t *testing.T) {
-	application := app{mouseMode: true, options: DefaultOptions()}
+	application := app{mouseMode: true, navigationMode: navigationModeVim, options: DefaultOptions()}
 	inputs := bufferedInputs(terminal.Input{Key: "k"}, terminal.Input{Key: "l"})
 	_, batch := application.coalesceVimInput(terminal.Input{Key: "j"}, inputs)
 	if batch == nil {
@@ -87,7 +88,7 @@ func TestCoalesceVimInputAggregatesInMouseMode(t *testing.T) {
 }
 
 func TestCoalesceVimInputSkipsWheel(t *testing.T) {
-	application := app{options: DefaultOptions()}
+	application := app{navigationMode: navigationModeVim, options: DefaultOptions()}
 	inputs := bufferedInputs(terminal.Input{Mouse: &terminal.Mouse{Action: "wheel", Button: "wheelUp"}})
 	input, batch := application.coalesceVimInput(terminal.Input{Mouse: &terminal.Mouse{Action: "wheel", Button: "wheelDown"}}, inputs)
 	if batch != nil {
@@ -103,6 +104,48 @@ func TestCoalesceVimInputSkipsWheel(t *testing.T) {
 		}
 	default:
 		t.Fatal("expected queued wheel input to remain untouched")
+	}
+}
+
+func TestCoalesceWheelInputAggregatesQueuedWheelEvents(t *testing.T) {
+	application := app{navigationMode: navigationModeNormal, options: DefaultOptions()}
+	inputs := bufferedInputs(
+		terminal.Input{Mouse: &terminal.Mouse{Action: "wheel", Button: "wheelDown"}},
+		terminal.Input{Mouse: &terminal.Mouse{Action: "wheel", Button: "wheelUp"}},
+		terminal.Input{Mouse: &terminal.Mouse{Action: "wheel", Button: "wheelDown"}},
+	)
+	input, batch := application.coalesceWheelInput(terminal.Input{Mouse: &terminal.Mouse{Action: "wheel", Button: "wheelDown"}}, inputs)
+	if input.Mouse != nil || input.Key != "" {
+		t.Fatalf("expected coalesced input to be empty, got %+v", input)
+	}
+	if batch == nil {
+		t.Fatal("expected wheel batch")
+	}
+	want := application.options.WheelScrollPixels * 2
+	if batch.scrollY != want {
+		t.Fatalf("unexpected wheel scroll: got %d, want %d", batch.scrollY, want)
+	}
+	if len(application.pendingInputs) != 0 {
+		t.Fatalf("expected no pending inputs, got %+v", application.pendingInputs)
+	}
+}
+
+func TestCoalesceWheelInputPreservesNextNonWheelInput(t *testing.T) {
+	application := app{navigationMode: navigationModeNormal, options: DefaultOptions()}
+	inputs := bufferedInputs(
+		terminal.Input{Mouse: &terminal.Mouse{Action: "wheel", Button: "wheelDown"}},
+		terminal.Input{Key: "q"},
+	)
+	_, batch := application.coalesceWheelInput(terminal.Input{Mouse: &terminal.Mouse{Action: "wheel", Button: "wheelDown"}}, inputs)
+	if batch == nil {
+		t.Fatal("expected wheel batch")
+	}
+	want := application.options.WheelScrollPixels * 2
+	if batch.scrollY != want {
+		t.Fatalf("unexpected wheel scroll: got %d, want %d", batch.scrollY, want)
+	}
+	if len(application.pendingInputs) != 1 || application.pendingInputs[0].Key != "q" {
+		t.Fatalf("expected q to remain pending, got %+v", application.pendingInputs)
 	}
 }
 
@@ -161,6 +204,41 @@ func TestAddressEditPreservesNavigationMode(t *testing.T) {
 	}
 }
 
+func TestControlCQuitsInEveryKeyboardMode(t *testing.T) {
+	cases := []struct {
+		name string
+		app  app
+	}{
+		{
+			name: "vim",
+			app:  app{navigationMode: navigationModeVim, options: DefaultOptions()},
+		},
+		{
+			name: "normal",
+			app:  app{navigationMode: navigationModeNormal, options: DefaultOptions()},
+		},
+		{
+			name: "address edit",
+			app: app{
+				addressEdit:    &terminal.AddressEdit{Text: "https://example.com", Cursor: 19},
+				navigationMode: navigationModeVim,
+				options:        DefaultOptions(),
+			},
+		},
+	}
+	for _, tt := range cases {
+		t.Run(tt.name, func(t *testing.T) {
+			quit, err := tt.app.handleInput(terminal.Input{Key: "Ctrl-c"})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !quit {
+				t.Fatal("expected Ctrl-c to quit")
+			}
+		})
+	}
+}
+
 func TestVirtualMouseInitializesAndClampsToViewport(t *testing.T) {
 	application := app{}
 	layout := terminal.Layout{ViewportHeight: 80, ViewportWidth: 120}
@@ -182,15 +260,15 @@ func TestFooterModeAndHeaderMouseButtonsToggleModes(t *testing.T) {
 	if err := application.handleMouse(terminal.Mouse{Action: "press", Button: "left", X: 2, Y: 10}); err != nil {
 		t.Fatal(err)
 	}
-	if application.isVimMode() {
-		t.Fatal("expected footer mode label to switch to normal mode")
+	if !application.isVimMode() {
+		t.Fatal("expected footer mode label to switch to vim mode")
 	}
 
 	if err := application.handleMouse(terminal.Mouse{Action: "press", Button: "left", X: 2, Y: 10}); err != nil {
 		t.Fatal(err)
 	}
-	if !application.isVimMode() {
-		t.Fatal("expected footer mode label to switch back to vim mode")
+	if application.isVimMode() {
+		t.Fatal("expected footer mode label to switch back to normal mode")
 	}
 
 	if err := application.handleMouse(terminal.Mouse{Action: "press", Button: "left", X: 9, Y: 1}); err != nil {
@@ -205,6 +283,10 @@ func TestFooterModeAndHeaderMouseButtonsToggleModes(t *testing.T) {
 	}
 	if application.mouseMode {
 		t.Fatal("expected header mouse button to disable virtual mouse")
+	}
+
+	if err := application.handleMouse(terminal.Mouse{Action: "press", Button: "left", X: 39, Y: 1}); !errors.Is(err, errQuit) {
+		t.Fatalf("expected header close button to quit, got %v", err)
 	}
 }
 

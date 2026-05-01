@@ -443,11 +443,12 @@ func Header(pageURL string, loading bool, width int, edit *AddressEdit, state He
 	for _, segment := range headerControlSegments(state) {
 		appendHeaderSegment(&out, segment.label, width)
 	}
+	closeWidth := minInt(headerCloseButtonWidth, maxInt(0, width-outVisibleWidth(out.String())))
 	loadingWidth := 0
 	if loading {
-		loadingWidth = minInt(2, width-outVisibleWidth(out.String()))
+		loadingWidth = minInt(2, maxInt(0, width-outVisibleWidth(out.String())-closeWidth))
 	}
-	addressWidth := width - outVisibleWidth(out.String()) - loadingWidth
+	addressWidth := width - outVisibleWidth(out.String()) - loadingWidth - closeWidth
 	body := pageURL
 	if body == "" {
 		body = "about:blank"
@@ -462,6 +463,9 @@ func Header(pageURL string, loading bool, width int, edit *AddressEdit, state He
 	}
 	if loadingWidth > 0 {
 		out.WriteString(styleHeaderButton(fit(" *", loadingWidth)))
+	}
+	if closeWidth > 0 {
+		out.WriteString(styleHeaderButton(fit(" x ", closeWidth)))
 	}
 	return fit(out.String(), width)
 }
@@ -479,8 +483,8 @@ func Footer(message string, addressEditing, vimMode, mouseMode bool, width int) 
 	} else {
 		message = styleFooterMessage(message)
 	}
-	modeBlock := styleFooterMode(fit(" "+mode+" ", footerModeWidth))
-	return fit(modeBlock+message, width)
+	modeBlock := styleFooterMode(centerText(mode, footerModeWidth))
+	return fit(modeBlock+"  "+message, width)
 }
 
 func defaultFooterMessage(addressEditing, vimMode, mouseMode bool) string {
@@ -488,6 +492,7 @@ func defaultFooterMessage(addressEditing, vimMode, mouseMode bool) string {
 		return footerHints([]footerHint{
 			{key: "Enter", text: "open"},
 			{key: "Esc", text: "cancel"},
+			{key: "C-c", text: "quit"},
 			{key: "arrows", text: "move"},
 			{key: "C-u", text: "clear"},
 		})
@@ -500,7 +505,7 @@ func defaultFooterMessage(addressEditing, vimMode, mouseMode bool) string {
 			{key: "j/k/h/l", text: "scroll"},
 			{key: "o", text: "address"},
 			{key: "</>", text: "nav"},
-			{key: "q", text: "quit"},
+			{key: "q/C-c", text: "quit"},
 		})
 	}
 	if vimMode {
@@ -512,7 +517,7 @@ func defaultFooterMessage(addressEditing, vimMode, mouseMode bool) string {
 			{key: "</>", text: "nav"},
 			{key: "+/-/0", text: "zoom"},
 			{key: "r/R", text: "redraw/reload"},
-			{key: "q", text: "quit"},
+			{key: "q/C-c", text: "quit"},
 		})
 	}
 	if mouseMode {
@@ -520,6 +525,7 @@ func defaultFooterMessage(addressEditing, vimMode, mouseMode bool) string {
 			{state: "mouse on"},
 			{text: "page keys"},
 			{key: "Esc", text: "vim"},
+			{key: "C-c", text: "quit"},
 			{text: "click move"},
 			{text: "repeat click opens"},
 		})
@@ -527,6 +533,7 @@ func defaultFooterMessage(addressEditing, vimMode, mouseMode bool) string {
 	return footerHints([]footerHint{
 		{text: "page keys"},
 		{key: "Esc", text: "vim"},
+		{key: "C-c", text: "quit"},
 	})
 }
 
@@ -577,7 +584,11 @@ func HeaderAction(mouse Mouse, layout Layout) string {
 		}
 		offset = next
 	}
-	if col >= offset && col < layout.Cols {
+	closeStart := maxInt(offset, layout.Cols-headerCloseButtonWidth)
+	if col >= closeStart && col < layout.Cols {
+		return "quit"
+	}
+	if col >= offset && col < closeStart {
 		return "address"
 	}
 	return ""
@@ -610,7 +621,7 @@ func headerControlSegments(state HeaderState) []headerControlSegment {
 		{label: " ", width: 1},
 		{action: "forward", label: styleHeaderButton(" > "), width: 3},
 		{label: " ", width: 1},
-		{action: "mouse", label: styleHeaderButton(mouseLabel), width: 1},
+		{action: "mouse", label: styleHeaderButton(" " + mouseLabel + " "), width: 3},
 		{label: " ", width: 1},
 	}
 }
@@ -640,6 +651,8 @@ func editableAddress(edit *AddressEdit) string {
 }
 
 const (
+	headerCloseButtonWidth = 3
+
 	ansiReset = "\x1b[0m"
 
 	ansiHeaderButtonStyle    = "\x1b[38;2;235;241;247m\x1b[48;2;46;58;73m"
@@ -719,6 +732,16 @@ func fit(value string, width int) string {
 		return clip(value, width)
 	}
 	return value + strings.Repeat(" ", width-visibleWidth)
+}
+
+func centerText(value string, width int) string {
+	visibleWidth := outVisibleWidth(value)
+	if width <= 0 || visibleWidth >= width {
+		return fit(value, width)
+	}
+	left := (width - visibleWidth) / 2
+	right := width - visibleWidth - left
+	return strings.Repeat(" ", left) + value + strings.Repeat(" ", right)
 }
 
 func clip(value string, width int) string {

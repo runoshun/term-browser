@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -19,6 +20,7 @@ type app struct {
 	mouseMode      bool
 	navigationMode string
 	options        Options
+	pendingInputs  []terminal.Input
 	renderer       renderers.Renderer
 	renderState    renderers.State
 	runtime        *browser.Runtime
@@ -27,6 +29,8 @@ type app struct {
 	stdout         io.Writer
 	virtualMouse   virtualMouse
 }
+
+var errQuit = errors.New("quit")
 
 const (
 	navigationModeNormal = "normal"
@@ -87,13 +91,14 @@ func Run(argv []string, stdout, stderr io.Writer) error {
 		}, 120*time.Millisecond)
 	}
 	application := &app{
-		options:     options,
-		interactive: interactive,
-		renderer:    renderer,
-		runtime:     runtime,
-		session:     session,
-		stderr:      stderr,
-		stdout:      stdout,
+		options:        options,
+		navigationMode: navigationModeNormal,
+		interactive:    interactive,
+		renderer:       renderer,
+		runtime:        runtime,
+		session:        session,
+		stderr:         stderr,
+		stdout:         stdout,
 	}
 	defer func() {
 		_, _ = fmt.Fprint(stdout, renderer.Cleanup(&application.renderState))
@@ -124,6 +129,18 @@ func (a *app) loop() error {
 		if a.options.Frames > 0 && frame >= a.options.Frames {
 			return nil
 		}
+		if len(a.pendingInputs) > 0 {
+			input := a.pendingInputs[0]
+			a.pendingInputs = a.pendingInputs[1:]
+			quit, err := a.processInput(input, inputs, &frame)
+			if err != nil {
+				return err
+			}
+			if quit {
+				return nil
+			}
+			continue
+		}
 		select {
 		case input, ok := <-inputs:
 			if !ok {
@@ -151,14 +168,23 @@ func (a *app) loop() error {
 
 func (a *app) processInput(input terminal.Input, inputs <-chan terminal.Input, frame *int) (bool, error) {
 	input, vimBatch := a.coalesceVimInput(input, inputs)
+	var wheelBatch *wheelInputBatch
+	if vimBatch == nil {
+		input, wheelBatch = a.coalesceWheelInput(input, inputs)
+	}
 	wasAddressEditing := a.addressEdit != nil && input.Mouse == nil
 	quit := false
 	var err error
 	switch {
 	case vimBatch != nil:
 		quit, err = a.handleVimBatch(*vimBatch)
+	case wheelBatch != nil:
+		err = a.handleWheelBatch(*wheelBatch)
 	default:
 		quit, err = a.handleInput(input)
+	}
+	if errors.Is(err, errQuit) {
+		return true, nil
 	}
 	if err != nil {
 		a.lastMessage = "error: " + err.Error()
@@ -180,6 +206,10 @@ func (a *app) processInput(input terminal.Input, inputs <-chan terminal.Input, f
 type vimInputBatch struct {
 	redraw  bool
 	scrollX int
+	scrollY int
+}
+
+type wheelInputBatch struct {
 	scrollY int
 }
 
@@ -208,8 +238,31 @@ func (a *app) coalesceVimInput(first terminal.Input, inputs <-chan terminal.Inpu
 	}
 }
 
+func (a *app) coalesceWheelInput(first terminal.Input, inputs <-chan terminal.Input) (terminal.Input, *wheelInputBatch) {
+	batch, ok := a.wheelBatchForInput(first)
+	if !ok {
+		return first, nil
+	}
+	for {
+		select {
+		case next, ok := <-inputs:
+			if !ok {
+				return terminal.Input{}, &batch
+			}
+			nextBatch, ok := a.wheelBatchForInput(next)
+			if !ok {
+				a.pendingInputs = append(a.pendingInputs, next)
+				return terminal.Input{}, &batch
+			}
+			batch.merge(nextBatch)
+		default:
+			return terminal.Input{}, &batch
+		}
+	}
+}
+
 func (a *app) isVimMode() bool {
-	return a.navigationMode != navigationModeNormal
+	return a.navigationMode == navigationModeVim
 }
 
 func (a *app) vimBatchForInput(input terminal.Input) (vimInputBatch, bool) {
@@ -242,6 +295,20 @@ func (b *vimInputBatch) merge(next vimInputBatch) {
 	b.scrollY += next.scrollY
 }
 
+func (a *app) wheelBatchForInput(input terminal.Input) (wheelInputBatch, bool) {
+	if input.Mouse == nil || input.Mouse.Action != "wheel" {
+		return wheelInputBatch{}, false
+	}
+	if input.Mouse.Button == "wheelUp" {
+		return wheelInputBatch{scrollY: -a.options.WheelScrollPixels}, true
+	}
+	return wheelInputBatch{scrollY: a.options.WheelScrollPixels}, true
+}
+
+func (b *wheelInputBatch) merge(next wheelInputBatch) {
+	b.scrollY += next.scrollY
+}
+
 func (a *app) handleVimBatch(batch vimInputBatch) (bool, error) {
 	if batch.redraw {
 		a.lastMessage = "redraw"
@@ -250,6 +317,13 @@ func (a *app) handleVimBatch(batch vimInputBatch) (bool, error) {
 		return false, nil
 	}
 	return false, a.runtime.ScrollBy(batch.scrollX, batch.scrollY)
+}
+
+func (a *app) handleWheelBatch(batch wheelInputBatch) error {
+	if batch.scrollY == 0 {
+		return nil
+	}
+	return a.runtime.ScrollBy(0, batch.scrollY)
 }
 
 func (a *app) renderFrame(frame int) error {
@@ -369,6 +443,10 @@ func (a *app) handleInput(input terminal.Input) (bool, error) {
 		}
 		return false, a.handleMouse(*input.Mouse)
 	}
+	switch input.Key {
+	case "Ctrl-c", "Ctrl-d":
+		return true, nil
+	}
 	if a.addressEdit != nil {
 		return false, a.handleAddressInput(input)
 	}
@@ -376,7 +454,7 @@ func (a *app) handleInput(input terminal.Input) (bool, error) {
 		return false, a.handleNormalModeInput(input)
 	}
 	switch input.Key {
-	case "q", "Ctrl-c", "Ctrl-d":
+	case "q":
 		return true, nil
 	case "i":
 		a.setNavigationMode(navigationModeNormal)
@@ -593,6 +671,8 @@ func (a *app) handleMouse(mouse terminal.Mouse) error {
 	case "address":
 		a.startAddressEdit(a.runtime.CurrentURL())
 		return nil
+	case "quit":
+		return errQuit
 	}
 	x, y, ok := terminal.BrowserPoint(mouse, layout)
 	if !ok {

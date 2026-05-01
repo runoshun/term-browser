@@ -12,8 +12,11 @@ func TestHeaderShowsNavigationButtonsWithoutProductLabel(t *testing.T) {
 	if strings.Contains(plain, "go-term-browser") {
 		t.Fatalf("expected header without product label, got %q", plain)
 	}
-	if !strings.HasPrefix(plain, " <   >  ○  https://example.com") {
+	if !strings.HasPrefix(plain, " <   >   ○   https://example.com") {
 		t.Fatalf("expected navigation, mouse, and address controls, got %q", plain)
+	}
+	if !strings.HasSuffix(plain, " x ") {
+		t.Fatalf("expected close button at right edge, got %q", plain)
 	}
 	if !strings.Contains(header, ansiHeaderButtonStyle) || !strings.Contains(header, ansiAddressBarStyle) {
 		t.Fatalf("expected styled header controls and address bar, got %q", header)
@@ -25,14 +28,14 @@ func TestHeaderShowsNavigationButtonsWithoutProductLabel(t *testing.T) {
 
 func TestHeaderShowsMouseOnState(t *testing.T) {
 	header := Header("https://example.com", false, 40, nil, HeaderState{MouseMode: true})
-	if !strings.HasPrefix(stripANSI(header), " <   >  ◉  https://example.com") {
+	if !strings.HasPrefix(stripANSI(header), " <   >   ◉   https://example.com") {
 		t.Fatalf("expected mouse-on control, got %q", stripANSI(header))
 	}
 }
 
 func TestHeaderShowsEditableAddress(t *testing.T) {
 	header := Header("https://example.com", false, 32, &AddressEdit{Text: "https://example.com", Cursor: 8}, HeaderState{})
-	if !strings.HasPrefix(stripANSI(header), " <   >  ○  https://█example.com") {
+	if !strings.HasPrefix(stripANSI(header), " <   >   ○   https://█example") {
 		t.Fatalf("expected editable address cursor, got %q", stripANSI(header))
 	}
 }
@@ -48,9 +51,15 @@ func TestHeaderActionMatchesNavigationButtonColumns(t *testing.T) {
 		{name: "back spacer", x: 4, want: ""},
 		{name: "forward", x: 6, want: "forward"},
 		{name: "forward spacer", x: 8, want: ""},
-		{name: "mouse", x: 9, want: "mouse"},
-		{name: "mouse spacer", x: 10, want: ""},
-		{name: "address", x: 11, want: "address"},
+		{name: "mouse left padding", x: 9, want: "mouse"},
+		{name: "mouse", x: 10, want: "mouse"},
+		{name: "mouse right padding", x: 11, want: "mouse"},
+		{name: "mouse spacer", x: 12, want: ""},
+		{name: "address", x: 13, want: "address"},
+		{name: "address right edge", x: 37, want: "address"},
+		{name: "close left padding", x: 38, want: "quit"},
+		{name: "close", x: 39, want: "quit"},
+		{name: "close right padding", x: 40, want: "quit"},
 	}
 	for _, tt := range cases {
 		t.Run(tt.name, func(t *testing.T) {
@@ -77,7 +86,8 @@ func TestFooterActionMatchesModeColumns(t *testing.T) {
 	}{
 		{name: "mode", x: 2, y: 10, want: "navigation"},
 		{name: "mode edge", x: 8, y: 10, want: "navigation"},
-		{name: "footer message", x: 9, y: 10, want: ""},
+		{name: "footer gap", x: 9, y: 10, want: ""},
+		{name: "footer message", x: 11, y: 10, want: ""},
 		{name: "not footer", x: 2, y: 9, want: ""},
 	}
 	for _, tt := range cases {
@@ -98,7 +108,7 @@ func TestFooterActionIsDisabledWhenFooterHidden(t *testing.T) {
 func TestFooterShowsVimMode(t *testing.T) {
 	footer := Footer("", false, true, false, 80)
 	plain := stripANSI(footer)
-	if !strings.Contains(plain, "VIM") || !strings.Contains(plain, "j/k/h/l") || !strings.Contains(plain, "i normal") {
+	if !strings.HasPrefix(plain, "  VIM     i normal") || !strings.Contains(plain, "j/k/h/l") {
 		t.Fatalf("expected vim footer, got %q", plain)
 	}
 	if !strings.Contains(footer, ansiFooterModeStyle) || !strings.Contains(footer, ansiFooterKeyStyle) || !strings.Contains(footer, ansiFooterTextStyle) {
@@ -112,7 +122,7 @@ func TestFooterShowsVimMode(t *testing.T) {
 func TestFooterShowsNormalMode(t *testing.T) {
 	footer := Footer("", false, false, false, 80)
 	plain := stripANSI(footer)
-	if !strings.Contains(plain, "NORMAL") || strings.Contains(plain, "INPUT") || !strings.Contains(plain, "page keys") || !strings.Contains(plain, "Esc vim") {
+	if !strings.HasPrefix(plain, " NORMAL   page keys") || strings.Contains(plain, "INPUT") || !strings.Contains(plain, "Esc vim") {
 		t.Fatalf("expected normal footer, got %q", plain)
 	}
 }

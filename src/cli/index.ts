@@ -881,7 +881,7 @@ function commandHelp() {
     "  Enter/Space/Esc/Backspace/Delete pass through to the page",
     "  o                         edit address",
     "  r/R                       redraw/reload",
-    "  q                         quit",
+    "  Ctrl-c / q                 quit",
     "",
     "External control:",
     "  term-browser cmd <command> [args...]",

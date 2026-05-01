@@ -328,9 +328,10 @@ Options:
   -h, --help
 
 Keys:
-  Header buttons toggle back/forward, mouse, and address edit; footer mode toggles vim/normal.
+  Header buttons toggle back/forward, mouse, address edit, and close; footer mode toggles normal/vim.
+  Ctrl-c / Ctrl-d quit from any keyboard mode.
+  Normal mode is the default: keys are sent to the page; Esc sends Escape and enters vim mode.
   Vim mode: i normal, m toggle virtual mouse, j/k/h/l scroll, o edit address, q quit.
-  Normal mode: keys are sent to the page; Esc sends Escape and returns to vim mode.
   Virtual mouse can be shown in either normal or vim mode. First click moves it; repeat click in the same cell clicks.
 
 AI-facing term-browser cmd, snapshot refs, and Playwright locator operations are not part of go-term-browser.

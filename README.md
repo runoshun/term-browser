@@ -131,17 +131,19 @@ This is equivalent to `bin/term-browser install chrome`. Useful options:
 When stdin/stdout are attached to a terminal, the display loop accepts a small
 keyboard and mouse console:
 
-- `q`: quit.
+- `Ctrl-c` / `Ctrl-d`: quit from any keyboard mode.
+- `q`: quit in vim mode.
 - Header `<` / `>`: go back/forward.
 - Header `○` / `◉`: toggle the virtual mouse overlay.
-- Footer mode label: toggle vim/normal keyboard navigation mode.
+- Header `x`: quit.
+- Footer mode label: toggle normal/vim keyboard navigation mode.
 - Header address bar: click to edit the current address.
-- Header right edge: loading spinner when the page is still loading.
+- Header near the right edge: loading spinner when the page is still loading.
 - Left click in the page: click the page at the terminal cell position.
 - Mouse wheel: scroll down/up.
 - `o`: edit the header address bar.
-- `i`: switch from vim mode to normal mode. In normal mode, keys are sent to the
-  page; `Esc` is sent to the page and returns to vim mode.
+- Normal mode is the default: keys are sent to the page; `Esc` is sent to the page and enters vim mode.
+- `i`: switch from vim mode back to normal mode.
 - `m`: toggle the virtual mouse overlay. Mouse visibility is independent from
   normal/vim mode and can be combined with either mode.
 - `j` / `k` / `h` / `l`: scroll down/up/left/right in vim mode.

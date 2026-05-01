@@ -94,7 +94,7 @@ Keyboard And Mouse:
   Enter/Space/Esc/Backspace/Delete
                              Pass the key through to the page.
   r / R                      Redraw/reload.
-  q                          Quit.
+  Ctrl-c / q                 Quit.
 
 Examples:
   bin/term-browser install
