@@ -133,6 +133,8 @@ keyboard and mouse console:
 
 - `q`: quit.
 - Header `<` / `>`: go back/forward.
+- Header `vim` / `normal`: toggle keyboard navigation mode.
+- Header `mouse+` / `mouse-`: toggle the virtual mouse overlay.
 - Header address bar: click to edit the current address.
 - Header right edge: loading spinner when the page is still loading.
 - Left click in the page: click the page at the terminal cell position.

@@ -291,7 +291,7 @@ func (a *app) renderFrame(frame int) error {
 }
 
 func (a *app) renderDisplay(output, pageURL string, loading bool, layout terminal.Layout) {
-	header := terminal.Header(pageURL, loading, layout.Cols, a.addressEdit)
+	header := terminal.Header(pageURL, loading, layout.Cols, a.addressEdit, a.headerState())
 	footer := terminal.Footer(a.lastMessage, a.addressEdit != nil, a.isVimMode(), a.mouseMode, layout.Cols)
 	if !a.interactive {
 		if layout.HeaderRows > 0 {
@@ -325,8 +325,15 @@ func (a *app) renderHeaderOnly() {
 	if layout.HeaderRows < 1 {
 		return
 	}
-	header := terminal.Header("", false, layout.Cols, a.addressEdit)
+	header := terminal.Header("", false, layout.Cols, a.addressEdit, a.headerState())
 	_, _ = fmt.Fprintf(a.stdout, "\x1b[1;1H\x1b[2K%s", header)
+}
+
+func (a *app) headerState() terminal.HeaderState {
+	return terminal.HeaderState{
+		MouseMode: a.mouseMode,
+		VimMode:   a.isVimMode(),
+	}
 }
 
 func stripTrailingLineFeeds(value string) string {
@@ -373,7 +380,7 @@ func (a *app) handleInput(input terminal.Input) (bool, error) {
 	case "q", "Ctrl-c", "Ctrl-d":
 		return true, nil
 	case "i":
-		a.navigationMode = navigationModeNormal
+		a.setNavigationMode(navigationModeNormal)
 	case "m":
 		return false, a.toggleMouseMode()
 	case "o":
@@ -422,7 +429,7 @@ func (a *app) handleInput(input terminal.Input) (bool, error) {
 
 func (a *app) handleNormalModeInput(input terminal.Input) error {
 	if input.Key == "Escape" {
-		a.navigationMode = navigationModeVim
+		a.setNavigationMode(navigationModeVim)
 		return a.runtime.Press("Escape")
 	}
 	if input.IsText && input.Text != "" {
@@ -432,6 +439,18 @@ func (a *app) handleNormalModeInput(input terminal.Input) error {
 		return a.runtime.Press(input.Key)
 	}
 	return nil
+}
+
+func (a *app) toggleNavigationMode() {
+	if a.isVimMode() {
+		a.setNavigationMode(navigationModeNormal)
+		return
+	}
+	a.setNavigationMode(navigationModeVim)
+}
+
+func (a *app) setNavigationMode(mode string) {
+	a.navigationMode = mode
 }
 
 func (a *app) toggleMouseMode() error {
@@ -563,6 +582,11 @@ func (a *app) handleMouse(mouse terminal.Mouse) error {
 		return a.afterPageChange(a.runtime.Back())
 	case "forward":
 		return a.afterPageChange(a.runtime.Forward())
+	case "navigation":
+		a.toggleNavigationMode()
+		return nil
+	case "mouse":
+		return a.toggleMouseMode()
 	case "address":
 		a.startAddressEdit(a.runtime.CurrentURL())
 		return nil

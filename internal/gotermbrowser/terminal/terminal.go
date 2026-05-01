@@ -48,6 +48,11 @@ type AddressEdit struct {
 	Text   string
 }
 
+type HeaderState struct {
+	MouseMode bool
+	VimMode   bool
+}
+
 type Input struct {
 	Key      string
 	Mouse    *Mouse
@@ -430,15 +435,14 @@ func parseSGRMouse(sequence string) (Mouse, bool) {
 	return mouse, true
 }
 
-func Header(pageURL string, loading bool, width int, edit *AddressEdit) string {
+func Header(pageURL string, loading bool, width int, edit *AddressEdit, state HeaderState) string {
 	if width <= 0 {
 		return ""
 	}
 	var out strings.Builder
-	appendHeaderSegment(&out, " < ", width)
-	appendHeaderSegment(&out, " ", width)
-	appendHeaderSegment(&out, " > ", width)
-	appendHeaderSegment(&out, " ", width)
+	for _, segment := range headerControlSegments(state) {
+		appendHeaderSegment(&out, segment.label, width)
+	}
 	loadingWidth := 0
 	if loading {
 		loadingWidth = minInt(2, width-outVisibleWidth(out.String()))
@@ -502,16 +506,45 @@ func HeaderAction(mouse Mouse, layout Layout) string {
 		return ""
 	}
 	col := mouse.X - 1
-	if col >= 0 && col < 3 {
-		return "back"
+	offset := 0
+	for _, segment := range headerControlSegments(HeaderState{}) {
+		next := offset + segment.width
+		if col >= offset && col < next {
+			return segment.action
+		}
+		offset = next
 	}
-	if col >= 4 && col < 7 {
-		return "forward"
-	}
-	if col >= 8 && col < layout.Cols {
+	if col >= offset && col < layout.Cols {
 		return "address"
 	}
 	return ""
+}
+
+type headerControlSegment struct {
+	action string
+	label  string
+	width  int
+}
+
+func headerControlSegments(state HeaderState) []headerControlSegment {
+	modeLabel := " vim  "
+	if !state.VimMode {
+		modeLabel = "normal"
+	}
+	mouseLabel := "mouse-"
+	if state.MouseMode {
+		mouseLabel = "mouse+"
+	}
+	return []headerControlSegment{
+		{action: "back", label: " < ", width: 3},
+		{label: " ", width: 1},
+		{action: "forward", label: " > ", width: 3},
+		{label: " ", width: 1},
+		{action: "navigation", label: modeLabel, width: 6},
+		{label: " ", width: 1},
+		{action: "mouse", label: mouseLabel, width: 6},
+		{label: " ", width: 1},
+	}
 }
 
 func appendHeaderSegment(out *strings.Builder, segment string, width int) {

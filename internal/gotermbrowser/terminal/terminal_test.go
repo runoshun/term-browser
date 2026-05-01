@@ -7,24 +7,31 @@ import (
 )
 
 func TestHeaderShowsNavigationButtonsWithoutProductLabel(t *testing.T) {
-	header := Header("https://example.com", false, 40, nil)
+	header := Header("https://example.com", false, 48, nil, HeaderState{VimMode: true})
 	if strings.Contains(header, "go-term-browser") {
 		t.Fatalf("expected header without product label, got %q", header)
 	}
-	if !strings.HasPrefix(header, " <   >   https://example.com") {
-		t.Fatalf("expected navigation buttons and address, got %q", header)
+	if !strings.HasPrefix(header, " <   >   vim   mouse-  https://example.com") {
+		t.Fatalf("expected navigation, mode, mouse, and address controls, got %q", header)
+	}
+}
+
+func TestHeaderShowsNormalMouseState(t *testing.T) {
+	header := Header("https://example.com", false, 48, nil, HeaderState{MouseMode: true})
+	if !strings.HasPrefix(header, " <   >  normal mouse+  https://example.com") {
+		t.Fatalf("expected normal and mouse-on controls, got %q", header)
 	}
 }
 
 func TestHeaderShowsEditableAddress(t *testing.T) {
-	header := Header("https://example.com", false, 32, &AddressEdit{Text: "https://example.com", Cursor: 8})
-	if !strings.HasPrefix(header, " <   >   https://█example.com") {
+	header := Header("https://example.com", false, 44, &AddressEdit{Text: "https://example.com", Cursor: 8}, HeaderState{VimMode: true})
+	if !strings.HasPrefix(header, " <   >   vim   mouse-  https://█example.com") {
 		t.Fatalf("expected editable address cursor, got %q", header)
 	}
 }
 
 func TestHeaderActionMatchesNavigationButtonColumns(t *testing.T) {
-	layout := Layout{Cols: 40, HeaderRows: 1}
+	layout := Layout{Cols: 48, HeaderRows: 1}
 	cases := []struct {
 		name string
 		x    int
@@ -34,7 +41,12 @@ func TestHeaderActionMatchesNavigationButtonColumns(t *testing.T) {
 		{name: "back spacer", x: 4, want: ""},
 		{name: "forward", x: 6, want: "forward"},
 		{name: "forward spacer", x: 8, want: ""},
-		{name: "address", x: 9, want: "address"},
+		{name: "navigation", x: 9, want: "navigation"},
+		{name: "navigation edge", x: 14, want: "navigation"},
+		{name: "navigation spacer", x: 15, want: ""},
+		{name: "mouse", x: 16, want: "mouse"},
+		{name: "mouse edge", x: 21, want: "mouse"},
+		{name: "address", x: 23, want: "address"},
 	}
 	for _, tt := range cases {
 		t.Run(tt.name, func(t *testing.T) {

@@ -176,6 +176,48 @@ func TestVirtualMouseInitializesAndClampsToViewport(t *testing.T) {
 	}
 }
 
+func TestHeaderButtonsToggleNavigationAndMouseModes(t *testing.T) {
+	application := testHeaderButtonApp()
+
+	if err := application.handleMouse(terminal.Mouse{Action: "press", Button: "left", X: 9, Y: 1}); err != nil {
+		t.Fatal(err)
+	}
+	if application.isVimMode() {
+		t.Fatal("expected header navigation button to switch to normal mode")
+	}
+
+	if err := application.handleMouse(terminal.Mouse{Action: "press", Button: "left", X: 9, Y: 1}); err != nil {
+		t.Fatal(err)
+	}
+	if !application.isVimMode() {
+		t.Fatal("expected header navigation button to switch back to vim mode")
+	}
+
+	if err := application.handleMouse(terminal.Mouse{Action: "press", Button: "left", X: 16, Y: 1}); err != nil {
+		t.Fatal(err)
+	}
+	if !application.mouseMode {
+		t.Fatal("expected header mouse button to enable virtual mouse")
+	}
+
+	if err := application.handleMouse(terminal.Mouse{Action: "press", Button: "left", X: 16, Y: 1}); err != nil {
+		t.Fatal(err)
+	}
+	if application.mouseMode {
+		t.Fatal("expected header mouse button to disable virtual mouse")
+	}
+}
+
+func testHeaderButtonApp() app {
+	options := DefaultOptions()
+	options.Cols = 48
+	options.Rows = 10
+	return app{
+		options: options,
+		session: terminal.NewSession(nil, nil, false),
+	}
+}
+
 func testMouseModeApp() app {
 	options := DefaultOptions()
 	options.Cols = 10
