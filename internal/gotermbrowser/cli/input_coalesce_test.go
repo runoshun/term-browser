@@ -92,6 +92,46 @@ func TestCoalesceNormalInputAggregatesWheel(t *testing.T) {
 	}
 }
 
+func TestCoalesceMouseModeInputAggregatesMovement(t *testing.T) {
+	application := testMouseModeApp()
+	inputs := bufferedInputs(
+		terminal.Input{Key: "j"},
+		terminal.Input{Key: "ArrowRight"},
+	)
+	_, batch := application.coalesceMouseModeInput(terminal.Input{Key: "h"}, inputs)
+	if batch == nil {
+		t.Fatal("expected mouse movement batch")
+	}
+	if batch.deltaX != 0 || batch.deltaY != 20 {
+		t.Fatalf("unexpected mouse movement batch: %+v", batch)
+	}
+}
+
+func TestCoalesceMouseModeInputKeepsNextActionPending(t *testing.T) {
+	application := testMouseModeApp()
+	inputs := bufferedInputs(terminal.Input{Key: "Enter"})
+	_, batch := application.coalesceMouseModeInput(terminal.Input{Key: "j"}, inputs)
+	if batch == nil || batch.deltaY != 20 {
+		t.Fatalf("expected mouse movement batch, got %+v", batch)
+	}
+	if application.pendingInput == nil || application.pendingInput.Key != "Enter" {
+		t.Fatalf("expected Enter to be pending, got %+v", application.pendingInput)
+	}
+}
+
+func TestMouseModeLeftClickMovesVirtualMouse(t *testing.T) {
+	application := testMouseModeApp()
+	if err := application.handleMouseModeMouse(terminal.Mouse{Action: "press", Button: "left", X: 3, Y: 4}); err != nil {
+		t.Fatal(err)
+	}
+	if !application.virtualMouse.Active || !application.virtualMouse.Dirty {
+		t.Fatalf("expected active dirty virtual mouse, got %+v", application.virtualMouse)
+	}
+	if application.virtualMouse.X != 25 || application.virtualMouse.Y != 50 {
+		t.Fatalf("unexpected virtual mouse position: %+v", application.virtualMouse)
+	}
+}
+
 func TestVirtualMouseInitializesAndClampsToViewport(t *testing.T) {
 	application := app{}
 	layout := terminal.Layout{ViewportHeight: 80, ViewportWidth: 120}
@@ -104,6 +144,17 @@ func TestVirtualMouseInitializesAndClampsToViewport(t *testing.T) {
 	application.ensureVirtualMouse(layout)
 	if application.virtualMouse.X != 119 || application.virtualMouse.Y != 0 {
 		t.Fatalf("expected clamped virtual mouse, got %+v", application.virtualMouse)
+	}
+}
+
+func testMouseModeApp() app {
+	options := DefaultOptions()
+	options.Cols = 10
+	options.Rows = 10
+	return app{
+		mouseMode: true,
+		options:   options,
+		session:   terminal.NewSession(nil, nil, false),
 	}
 }
 

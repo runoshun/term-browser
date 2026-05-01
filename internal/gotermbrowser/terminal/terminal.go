@@ -442,7 +442,7 @@ func Footer(message string, addressEditing, inputMode, mouseMode bool, width int
 		} else if inputMode {
 			message = "typing to page | Esc normal"
 		} else if mouseMode {
-			message = "h/j/k/l or arrows move | Enter click | Esc normal"
+			message = "h/j/k/l or arrows move | click move | Enter click | Esc normal"
 		} else {
 			message = "i input | m mouse | j/k/h/l scroll | o address | </> nav | +/-/0 zoom | r/R redraw/reload | q quit"
 		}
