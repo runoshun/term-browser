@@ -19,7 +19,6 @@ type app struct {
 	lastMessage  string
 	mouseMode    bool
 	options      Options
-	pendingInput *terminal.Input
 	renderer     renderers.Renderer
 	renderState  renderers.State
 	runtime      *browser.Runtime
@@ -30,10 +29,11 @@ type app struct {
 }
 
 type virtualMouse struct {
-	Active bool
-	Dirty  bool
-	X      int
-	Y      int
+	Active     bool
+	ClickArmed bool
+	Dirty      bool
+	X          int
+	Y          int
 }
 
 func Run(argv []string, stdout, stderr io.Writer) error {
@@ -118,18 +118,6 @@ func (a *app) loop() error {
 		if a.options.Frames > 0 && frame >= a.options.Frames {
 			return nil
 		}
-		if a.pendingInput != nil {
-			input := *a.pendingInput
-			a.pendingInput = nil
-			quit, err := a.processInput(input, inputs, &frame)
-			if err != nil {
-				return err
-			}
-			if quit {
-				return nil
-			}
-			continue
-		}
 		select {
 		case input, ok := <-inputs:
 			if !ok {
@@ -157,18 +145,12 @@ func (a *app) loop() error {
 
 func (a *app) processInput(input terminal.Input, inputs <-chan terminal.Input, frame *int) (bool, error) {
 	input, normalBatch := a.coalesceNormalInput(input, inputs)
-	var mouseBatch *mouseInputBatch
-	if normalBatch == nil {
-		input, mouseBatch = a.coalesceMouseModeInput(input, inputs)
-	}
 	wasAddressEditing := a.addressEdit != nil && input.Mouse == nil
 	quit := false
 	var err error
 	switch {
 	case normalBatch != nil:
 		quit, err = a.handleNormalBatch(*normalBatch)
-	case mouseBatch != nil:
-		quit, err = a.handleMouseModeBatch(*mouseBatch)
 	default:
 		quit, err = a.handleInput(input)
 	}
@@ -193,12 +175,6 @@ type normalInputBatch struct {
 	redraw  bool
 	scrollX int
 	scrollY int
-}
-
-type mouseInputBatch struct {
-	deltaX int
-	deltaY int
-	redraw bool
 }
 
 func (a *app) coalesceNormalInput(first terminal.Input, inputs <-chan terminal.Input) (terminal.Input, *normalInputBatch) {
@@ -227,37 +203,7 @@ func (a *app) coalesceNormalInput(first terminal.Input, inputs <-chan terminal.I
 }
 
 func (a *app) isNormalMode() bool {
-	return a.addressEdit == nil && !a.inputMode && !a.mouseMode
-}
-
-func (a *app) coalesceMouseModeInput(first terminal.Input, inputs <-chan terminal.Input) (terminal.Input, *mouseInputBatch) {
-	if !a.isMouseNavigationMode() {
-		return first, nil
-	}
-	batch, ok := a.mouseBatchForInput(first)
-	if !ok {
-		return first, nil
-	}
-	for {
-		select {
-		case next, ok := <-inputs:
-			if !ok {
-				return terminal.Input{}, &batch
-			}
-			nextBatch, ok := a.mouseBatchForInput(next)
-			if !ok {
-				a.pendingInput = &next
-				return terminal.Input{}, &batch
-			}
-			batch.merge(nextBatch)
-		default:
-			return terminal.Input{}, &batch
-		}
-	}
-}
-
-func (a *app) isMouseNavigationMode() bool {
-	return a.addressEdit == nil && !a.inputMode && a.mouseMode
+	return a.addressEdit == nil && !a.inputMode
 }
 
 func (a *app) normalBatchForInput(input terminal.Input) (normalInputBatch, bool) {
@@ -290,36 +236,10 @@ func (a *app) normalBatchForInput(input terminal.Input) (normalInputBatch, bool)
 	}
 }
 
-func (a *app) mouseBatchForInput(input terminal.Input) (mouseInputBatch, bool) {
-	if input.Mouse != nil {
-		return mouseInputBatch{}, false
-	}
-	switch input.Key {
-	case "h", "ArrowLeft":
-		return mouseInputBatch{deltaX: -a.mouseStepX()}, true
-	case "l", "ArrowRight":
-		return mouseInputBatch{deltaX: a.mouseStepX()}, true
-	case "k", "ArrowUp":
-		return mouseInputBatch{deltaY: -a.mouseStepY()}, true
-	case "j", "ArrowDown":
-		return mouseInputBatch{deltaY: a.mouseStepY()}, true
-	case "r":
-		return mouseInputBatch{redraw: true}, true
-	default:
-		return mouseInputBatch{}, false
-	}
-}
-
 func (b *normalInputBatch) merge(next normalInputBatch) {
 	b.redraw = b.redraw || next.redraw
 	b.scrollX += next.scrollX
 	b.scrollY += next.scrollY
-}
-
-func (b *mouseInputBatch) merge(next mouseInputBatch) {
-	b.deltaX += next.deltaX
-	b.deltaY += next.deltaY
-	b.redraw = b.redraw || next.redraw
 }
 
 func (a *app) handleNormalBatch(batch normalInputBatch) (bool, error) {
@@ -330,16 +250,6 @@ func (a *app) handleNormalBatch(batch normalInputBatch) (bool, error) {
 		return false, nil
 	}
 	return false, a.runtime.ScrollBy(batch.scrollX, batch.scrollY)
-}
-
-func (a *app) handleMouseModeBatch(batch mouseInputBatch) (bool, error) {
-	if batch.redraw {
-		a.lastMessage = "redraw"
-	}
-	if batch.deltaX == 0 && batch.deltaY == 0 {
-		return false, nil
-	}
-	return false, a.moveVirtualMouse(batch.deltaX, batch.deltaY)
 }
 
 func (a *app) renderFrame(frame int) error {
@@ -449,7 +359,7 @@ func (a *app) writeDisplayFinalLine(value string) {
 func (a *app) handleInput(input terminal.Input) (bool, error) {
 	if input.Mouse != nil {
 		if a.mouseMode {
-			return false, a.handleMouseModeMouse(*input.Mouse)
+			return false, a.handleVirtualMouseClick(*input.Mouse)
 		}
 		return false, a.handleMouse(*input.Mouse)
 	}
@@ -459,9 +369,6 @@ func (a *app) handleInput(input terminal.Input) (bool, error) {
 	if a.inputMode {
 		return false, a.handlePageInput(input)
 	}
-	if a.mouseMode {
-		return a.handleMouseModeInput(input)
-	}
 	switch input.Key {
 	case "q", "Ctrl-c", "Ctrl-d":
 		return true, nil
@@ -469,7 +376,7 @@ func (a *app) handleInput(input terminal.Input) (bool, error) {
 		a.inputMode = true
 		a.lastMessage = "input mode"
 	case "m":
-		return false, a.startMouseMode()
+		return false, a.toggleMouseMode()
 	case "o":
 		a.startAddressEdit(a.runtime.CurrentURL())
 	case "j":
@@ -528,30 +435,11 @@ func (a *app) handlePageInput(input terminal.Input) error {
 	return nil
 }
 
-func (a *app) handleMouseModeInput(input terminal.Input) (bool, error) {
-	switch input.Key {
-	case "q", "Ctrl-c", "Ctrl-d":
-		return true, nil
-	case "Escape":
-		a.mouseMode = false
-		a.lastMessage = "normal mode"
-		return false, a.runtime.HideVirtualMouse()
-	case "Enter", " ", "Space":
-		err := a.runtime.Click(a.virtualMouse.X, a.virtualMouse.Y)
-		a.virtualMouse.Dirty = true
-		return false, err
-	case "h", "ArrowLeft":
-		return false, a.moveVirtualMouse(-a.mouseStepX(), 0)
-	case "l", "ArrowRight":
-		return false, a.moveVirtualMouse(a.mouseStepX(), 0)
-	case "k", "ArrowUp":
-		return false, a.moveVirtualMouse(0, -a.mouseStepY())
-	case "j", "ArrowDown":
-		return false, a.moveVirtualMouse(0, a.mouseStepY())
-	case "r":
-		a.lastMessage = "redraw"
+func (a *app) toggleMouseMode() error {
+	if a.mouseMode {
+		return a.stopMouseMode()
 	}
-	return false, nil
+	return a.startMouseMode()
 }
 
 func (a *app) startMouseMode() error {
@@ -559,8 +447,21 @@ func (a *app) startMouseMode() error {
 	a.inputMode = false
 	layout := a.layout()
 	a.ensureVirtualMouse(layout)
+	a.virtualMouse.ClickArmed = false
+	a.virtualMouse.Dirty = true
 	a.lastMessage = virtualMouseMessage(a.virtualMouse)
 	return nil
+}
+
+func (a *app) stopMouseMode() error {
+	a.mouseMode = false
+	a.virtualMouse.ClickArmed = false
+	a.virtualMouse.Dirty = false
+	a.lastMessage = "mouse off"
+	if a.runtime == nil {
+		return nil
+	}
+	return a.runtime.HideVirtualMouse()
 }
 
 func (a *app) syncVirtualMouse(layout terminal.Layout) error {
@@ -575,21 +476,12 @@ func (a *app) syncVirtualMouse(layout terminal.Layout) error {
 	return nil
 }
 
-func (a *app) moveVirtualMouse(deltaX, deltaY int) error {
-	layout := a.layout()
-	a.ensureVirtualMouse(layout)
-	a.virtualMouse.X = clampInt(a.virtualMouse.X+deltaX, 0, layout.ViewportWidth-1)
-	a.virtualMouse.Y = clampInt(a.virtualMouse.Y+deltaY, 0, layout.ViewportHeight-1)
-	a.virtualMouse.Dirty = true
-	a.lastMessage = virtualMouseMessage(a.virtualMouse)
-	return nil
-}
-
 func (a *app) moveVirtualMouseTo(x, y int) error {
 	layout := a.layout()
 	a.ensureVirtualMouse(layout)
 	a.virtualMouse.X = clampInt(x, 0, layout.ViewportWidth-1)
 	a.virtualMouse.Y = clampInt(y, 0, layout.ViewportHeight-1)
+	a.virtualMouse.ClickArmed = true
 	a.virtualMouse.Dirty = true
 	a.lastMessage = virtualMouseMessage(a.virtualMouse)
 	return nil
@@ -598,10 +490,11 @@ func (a *app) moveVirtualMouseTo(x, y int) error {
 func (a *app) ensureVirtualMouse(layout terminal.Layout) {
 	if !a.virtualMouse.Active {
 		a.virtualMouse = virtualMouse{
-			Active: true,
-			Dirty:  true,
-			X:      layout.ViewportWidth / 2,
-			Y:      layout.ViewportHeight / 2,
+			Active:     true,
+			ClickArmed: false,
+			Dirty:      true,
+			X:          layout.ViewportWidth / 2,
+			Y:          layout.ViewportHeight / 2,
 		}
 	}
 	x := clampInt(a.virtualMouse.X, 0, layout.ViewportWidth-1)
@@ -611,14 +504,6 @@ func (a *app) ensureVirtualMouse(layout terminal.Layout) {
 	}
 	a.virtualMouse.X = x
 	a.virtualMouse.Y = y
-}
-
-func (a *app) mouseStepX() int {
-	return positiveInt(int(a.layout().CellWidth+0.5), 1)
-}
-
-func (a *app) mouseStepY() int {
-	return positiveInt(int(a.layout().CellHeight+0.5), 1)
 }
 
 func (a *app) handleAddressInput(input terminal.Input) error {
@@ -693,18 +578,55 @@ func (a *app) handleMouse(mouse terminal.Mouse) error {
 	return a.runtime.Click(x, y)
 }
 
-func (a *app) handleMouseModeMouse(mouse terminal.Mouse) error {
+func (a *app) handleVirtualMouseClick(mouse terminal.Mouse) error {
 	if mouse.Action == "wheel" {
 		return a.handleMouse(mouse)
 	}
 	if mouse.Action != "press" || mouse.Button != "left" {
 		return nil
 	}
-	x, y, ok := terminal.BrowserPoint(mouse, a.layout())
+	layout := a.layout()
+	if terminal.HeaderAction(mouse, layout) != "" {
+		return a.handleMouse(mouse)
+	}
+	x, y, ok := terminal.BrowserPoint(mouse, layout)
 	if !ok {
 		return nil
 	}
+	if a.virtualMouse.ClickArmed && a.virtualMouseMatchesCell(mouse, layout) {
+		err := a.runtime.Click(a.virtualMouse.X, a.virtualMouse.Y)
+		a.virtualMouse.Dirty = true
+		return err
+	}
 	return a.moveVirtualMouseTo(x, y)
+}
+
+func (a *app) virtualMouseMatchesCell(mouse terminal.Mouse, layout terminal.Layout) bool {
+	col, row, ok := browserCell(mouse, layout)
+	if !ok {
+		return false
+	}
+	virtualCol, virtualRow, ok := a.virtualMouseCell(layout)
+	return ok && col == virtualCol && row == virtualRow
+}
+
+func (a *app) virtualMouseCell(layout terminal.Layout) (int, int, bool) {
+	if layout.Cols <= 0 || layout.ImageRows <= 0 || layout.ViewportWidth <= 0 || layout.ViewportHeight <= 0 {
+		return 0, 0, false
+	}
+	a.ensureVirtualMouse(layout)
+	col := clampInt(int(float64(a.virtualMouse.X)/float64(layout.ViewportWidth)*float64(layout.Cols)), 0, layout.Cols-1)
+	row := clampInt(int(float64(a.virtualMouse.Y)/float64(layout.ViewportHeight)*float64(layout.ImageRows)), 0, layout.ImageRows-1)
+	return col, row, true
+}
+
+func browserCell(mouse terminal.Mouse, layout terminal.Layout) (int, int, bool) {
+	col := mouse.X - 1
+	row := mouse.Y - 1 - layout.ImageTop
+	if col < 0 || row < 0 || col >= layout.Cols || row >= layout.ImageRows {
+		return 0, 0, false
+	}
+	return col, row, true
 }
 
 func (a *app) startAddressEdit(text string) {
@@ -712,6 +634,7 @@ func (a *app) startAddressEdit(text string) {
 		_ = a.runtime.HideVirtualMouse()
 	}
 	a.mouseMode = false
+	a.virtualMouse.ClickArmed = false
 	a.addressEdit = &terminal.AddressEdit{Cursor: len(text), Text: text}
 	a.inputMode = false
 }
@@ -739,11 +662,4 @@ func clampInt(value, min, max int) int {
 		return max
 	}
 	return value
-}
-
-func positiveInt(value, fallback int) int {
-	if value > 0 {
-		return value
-	}
-	return fallback
 }

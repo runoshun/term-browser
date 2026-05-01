@@ -52,8 +52,8 @@ func TestHeaderActionIsDisabledWhenHeaderHidden(t *testing.T) {
 
 func TestFooterShowsMouseMode(t *testing.T) {
 	footer := Footer("", false, false, true, 80)
-	if !strings.Contains(footer, "MOUSE") || !strings.Contains(footer, "Enter click") {
-		t.Fatalf("expected mouse mode footer, got %q", footer)
+	if !strings.Contains(footer, "NORMAL") || !strings.Contains(footer, "mouse on") || !strings.Contains(footer, "repeat click") {
+		t.Fatalf("expected virtual mouse footer, got %q", footer)
 	}
 }
 

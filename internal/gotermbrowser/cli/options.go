@@ -292,8 +292,8 @@ Options:
   -h, --help
 
 Keys:
-  i input mode, m mouse mode, o edit address, q quit.
-  In mouse mode: h/j/k/l or arrows move, Enter/Space click, Esc normal.
+  i input mode, m toggle virtual mouse, o edit address, q quit.
+  With virtual mouse: first click moves, repeat click in the same cell clicks.
 
 AI-facing term-browser cmd, snapshot refs, and Playwright locator operations are not part of go-term-browser.
 `
