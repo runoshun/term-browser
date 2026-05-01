@@ -21,6 +21,7 @@ import (
 type Options struct {
 	BrowserLaunchOptions map[string]any
 	BrowserPath          string
+	CDPPort              int
 	CDPURL               string
 	Cwd                  string
 	DeviceScaleFactor    float64
@@ -39,6 +40,7 @@ const (
 
 type Runtime struct {
 	cancel      context.CancelFunc
+	cdpURL      string
 	ctx         context.Context
 	cwd         string
 	deviceScale float64
@@ -65,6 +67,7 @@ func New(options Options) (*Runtime, error) {
 	}
 	runtime := &Runtime{
 		cancel:      cancel,
+		cdpURL:      options.CDPEndpoint(),
 		ctx:         ctx,
 		cwd:         cwd,
 		deviceScale: defaultFloat(options.DeviceScaleFactor, 1),
@@ -108,6 +111,10 @@ func newContext(options Options) (context.Context, context.CancelFunc, error) {
 	if options.Locale != "" {
 		allocatorOptions = append(allocatorOptions, chromedp.Flag("lang", options.Locale))
 	}
+	if options.CDPPort > 0 {
+		allocatorOptions = append(allocatorOptions, chromedp.Flag("remote-debugging-port", fmt.Sprintf("%d", options.CDPPort)))
+		allocatorOptions = append(allocatorOptions, chromedp.Flag("remote-debugging-address", "127.0.0.1"))
+	}
 	for _, arg := range launchArgs(options.BrowserLaunchOptions) {
 		name, value := splitLaunchArg(arg)
 		allocatorOptions = append(allocatorOptions, chromedp.Flag(name, value))
@@ -115,6 +122,28 @@ func newContext(options Options) (context.Context, context.CancelFunc, error) {
 	allocCtx, allocCancel := chromedp.NewExecAllocator(context.Background(), allocatorOptions...)
 	ctx, cancel := chromedp.NewContext(allocCtx)
 	return ctx, func() { cancel(); allocCancel() }, nil
+}
+
+func (o Options) CDPEndpoint() string {
+	if strings.TrimSpace(o.CDPURL) != "" {
+		return strings.TrimSpace(o.CDPURL)
+	}
+	if o.CDPPort > 0 {
+		return fmt.Sprintf("http://127.0.0.1:%d/", o.CDPPort)
+	}
+	return ""
+}
+
+func (r *Runtime) CDPEndpoint() string {
+	return r.cdpURL
+}
+
+func (r *Runtime) TargetID() string {
+	contextInfo := chromedp.FromContext(r.ctx)
+	if contextInfo == nil || contextInfo.Target == nil {
+		return ""
+	}
+	return string(contextInfo.Target.TargetID)
 }
 
 func (r *Runtime) Close() {

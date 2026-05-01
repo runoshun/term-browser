@@ -33,6 +33,7 @@ go run ./cmd/term-browser examples/demo.html --renderer block
 
 ```bash
 term-browser <url-or-html-file> [options]
+term-browser open --session <name> <url>
 ```
 
 Useful flags:
@@ -63,6 +64,8 @@ Useful flags:
 - `--renderer auto|kitty|iterm2|block|quadrant|braille`: choose output
   renderer. `auto` detects kitty/ghostty, including the current tmux client
   when possible.
+- `--session tb`: write CDP session metadata so another `term-browser` process
+  can navigate the running tab.
 - `--alt-screen` / `--no-alt-screen`: control alternate-screen rendering.
 - `--clear-each-frame`: clear the screen before every frame.
 - `--no-console`: disable keyboard controls.
@@ -102,6 +105,26 @@ keyboard and mouse console:
 
 Local HTML files are served through a temporary `127.0.0.1` HTTP server instead
 of `file://`, so local smoke tests and browser navigation use the same path.
+
+## External Open
+
+Start a named session:
+
+```bash
+term-browser --session tb https://example.com
+```
+
+Then navigate that running tab from another terminal:
+
+```bash
+term-browser open --session tb https://openai.com
+```
+
+Session metadata is stored under `$XDG_STATE_HOME/term-browser/sessions`, or
+`~/.local/state/term-browser/sessions` when `XDG_STATE_HOME` is unset. The
+metadata stores the process id, CDP endpoint, and target id; `open` attaches to
+that target over CDP and sends `Page.navigate`. If the recorded process is gone,
+the stale session file is removed.
 
 ## Renderer Support
 

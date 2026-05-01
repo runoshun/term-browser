@@ -107,6 +107,16 @@ func TestParseArgsSupportsCDPPort(t *testing.T) {
 	}
 }
 
+func TestParseArgsSupportsSession(t *testing.T) {
+	options, err := ParseArgs([]string{"https://example.com", "--session", "tb"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if options.Session != "tb" {
+		t.Fatalf("unexpected session: %q", options.Session)
+	}
+}
+
 func TestParseArgsSupportsCDPURL(t *testing.T) {
 	t.Setenv("TERM_BROWSER_CDP_URL", "")
 	t.Setenv("TERM_BROWSER_CDP_PORT", "")

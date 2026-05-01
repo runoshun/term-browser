@@ -46,6 +46,9 @@ type virtualMouse struct {
 }
 
 func Run(argv []string, stdout, stderr io.Writer) error {
+	if len(argv) > 0 && (argv[0] == "open" || argv[0] == "goto") {
+		return runOpenCommand(argv[1:], stdout)
+	}
 	options, err := ParseArgs(argv)
 	if err != nil {
 		return err
@@ -58,9 +61,18 @@ func Run(argv []string, stdout, stderr io.Writer) error {
 	if err != nil {
 		return err
 	}
+	launchCDPPort := 0
+	if options.Session != "" && options.CDPEndpoint() == "" {
+		port, err := allocateCDPPort()
+		if err != nil {
+			return fmt.Errorf("failed to allocate CDP port for session: %w", err)
+		}
+		launchCDPPort = port
+	}
 	runtime, err := browser.New(browser.Options{
 		BrowserLaunchOptions: options.BrowserLaunchOptions,
 		BrowserPath:          options.BrowserPath,
+		CDPPort:              launchCDPPort,
 		CDPURL:               options.CDPEndpoint(),
 		DeviceScaleFactor:    options.DeviceScaleFactor,
 		Headless:             options.Headless,
@@ -75,6 +87,18 @@ func Run(argv []string, stdout, stderr io.Writer) error {
 	defer runtime.Close()
 	if err := runtime.Navigate(options.Target); err != nil {
 		return err
+	}
+	if options.Session != "" {
+		if err := writeSessionRecord(sessionRecord{
+			Session:  options.Session,
+			PID:      os.Getpid(),
+			CDPURL:   runtime.CDPEndpoint(),
+			TargetID: runtime.TargetID(),
+			PageURL:  runtime.CurrentURL(),
+		}); err != nil {
+			return err
+		}
+		defer removeSessionRecord(options.Session)
 	}
 	session := terminal.NewSession(os.Stdin, stdout, options.Console)
 	interactive := shouldUseInteractive(options, session.IsTerminal())
