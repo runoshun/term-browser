@@ -117,6 +117,17 @@ func TestParseArgsSupportsSession(t *testing.T) {
 	}
 }
 
+func TestParseArgsDefaultsSession(t *testing.T) {
+	t.Setenv("TERM_BROWSER_SESSION", "")
+	options, err := ParseArgs([]string{"https://example.com"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if options.Session != defaultSessionName {
+		t.Fatalf("unexpected default session: %q", options.Session)
+	}
+}
+
 func TestParseArgsSupportsCDPURL(t *testing.T) {
 	t.Setenv("TERM_BROWSER_CDP_URL", "")
 	t.Setenv("TERM_BROWSER_CDP_PORT", "")

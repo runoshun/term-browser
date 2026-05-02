@@ -59,6 +59,17 @@ func TestParseOpenCommandArgs(t *testing.T) {
 	}
 }
 
+func TestParseOpenCommandArgsDefaultsSession(t *testing.T) {
+	t.Setenv("TERM_BROWSER_SESSION", "")
+	options, err := parseOpenCommandArgs([]string{"https://example.com"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if options.Session != defaultSessionName || options.URL != "https://example.com" {
+		t.Fatalf("unexpected open options: %+v", options)
+	}
+}
+
 func TestIsStaleSessionError(t *testing.T) {
 	if !isStaleSessionError(fmt.Errorf("wrapped: %w", browser.ErrTargetNotFound)) {
 		t.Fatal("expected target-not-found to be stale")

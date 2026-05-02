@@ -32,6 +32,15 @@ type openCommandOptions struct {
 	URL     string
 }
 
+const defaultSessionName = "default"
+
+func defaultSession() string {
+	if value := strings.TrimSpace(os.Getenv("TERM_BROWSER_SESSION")); value != "" {
+		return value
+	}
+	return defaultSessionName
+}
+
 func allocateCDPPort() (int, error) {
 	listener, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
@@ -129,7 +138,7 @@ func sessionStateDir() string {
 
 func validateSessionName(session string) error {
 	if session == "" {
-		return fmt.Errorf("--session is required")
+		return fmt.Errorf("session name is required")
 	}
 	for _, r := range session {
 		if r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' || r == '_' || r == '-' || r == '.' {
@@ -155,7 +164,7 @@ func processAlive(pid int) bool {
 }
 
 func parseOpenCommandArgs(argv []string) (openCommandOptions, error) {
-	options := openCommandOptions{Session: strings.TrimSpace(os.Getenv("TERM_BROWSER_SESSION"))}
+	options := openCommandOptions{Session: defaultSession()}
 	for index := 0; index < len(argv); {
 		arg := argv[index]
 		switch arg {
@@ -234,10 +243,10 @@ type ioWriter interface {
 
 func openCommandUsage() string {
 	return `Usage:
-  term-browser open --session <name> <url>
+  term-browser open [--session <name>] <url>
 
 Options:
-  -s, --session <name>       Running term-browser session name.
+  -s, --session <name>       Running term-browser session name. Default: default.
   -h, --help                 Show this help.
 `
 }

@@ -33,7 +33,7 @@ go run ./cmd/term-browser examples/demo.html --renderer block
 
 ```bash
 term-browser <url-or-html-file> [options]
-term-browser open --session <name> <url>
+term-browser open [--session <name>] <url>
 ```
 
 Useful flags:
@@ -65,7 +65,7 @@ Useful flags:
   renderer. `auto` detects kitty/ghostty, including the current tmux client
   when possible.
 - `--session tb`: write CDP session metadata so another `term-browser` process
-  can navigate the running tab.
+  can navigate the running tab. Defaults to `default`.
 - `--alt-screen` / `--no-alt-screen`: control alternate-screen rendering.
 - `--clear-each-frame`: clear the screen before every frame.
 - `--no-console`: disable keyboard controls.
@@ -108,16 +108,16 @@ of `file://`, so local smoke tests and browser navigation use the same path.
 
 ## External Open
 
-Start a named session:
+Start a session. If `--session` is omitted, the session name is `default`:
 
 ```bash
-term-browser --session tb https://example.com
+term-browser https://example.com
 ```
 
 Then navigate that running tab from another terminal:
 
 ```bash
-term-browser open --session tb https://openai.com
+term-browser open https://openai.com
 ```
 
 Session metadata is stored under `$XDG_STATE_HOME/term-browser/sessions`, or

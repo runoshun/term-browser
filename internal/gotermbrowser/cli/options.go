@@ -63,7 +63,7 @@ func DefaultOptions() Options {
 		ProfileDir:           firstNonEmpty(os.Getenv("TERM_BROWSER_PROFILE_DIR"), "~/.local/share/term-browser/profiles/default"),
 		Renderer:             "auto",
 		ReservedRows:         2,
-		Session:              strings.TrimSpace(os.Getenv("TERM_BROWSER_SESSION")),
+		Session:              defaultSession(),
 		Timezone:             os.Getenv("TERM_BROWSER_TIMEZONE"),
 		WheelScrollPixels:    100,
 	}
@@ -307,7 +307,7 @@ func (o Options) CDPEndpoint() string {
 func Usage() string {
 	return `Usage:
   term-browser <url-or-html-file> [options]
-  term-browser open --session <name> <url>
+  term-browser open [--session <name>] <url>
 
 Options:
   --interval <seconds>       Refresh interval. Default: 5.
@@ -331,7 +331,7 @@ Options:
   --wheel-scroll <pixels>    Pixels per terminal mouse wheel event. Default: 100.
   --key-scroll <pixels>      Pixels per j/k/h/l key scroll. Default: 240.
   --renderer <name>          auto, kitty, iterm2, block, braille, quadrant, or sixel.
-  -s, --session <name>       Record CDP session metadata for external open commands.
+  -s, --session <name>       Record CDP session metadata for external open commands. Default: default.
   --alt-screen / --no-alt-screen
   --clear-each-frame
   --no-console
