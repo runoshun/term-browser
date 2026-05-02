@@ -3,7 +3,6 @@ package cli
 import (
 	"bytes"
 	"testing"
-	"time"
 )
 
 func TestParseArgsSmoke(t *testing.T) {
@@ -15,9 +14,7 @@ func TestParseArgsSmoke(t *testing.T) {
 		"--rows", "24",
 		"--renderer", "braille",
 		"--profile-dir", ".term-browser/profile",
-		"--locale", "ja-JP",
-		"--timezone", "Asia/Tokyo",
-		"--navigation-timeout", "3000",
+		"--dpr", "2",
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -28,11 +25,8 @@ func TestParseArgsSmoke(t *testing.T) {
 	if options.Cols != 80 || options.Rows != 24 || options.Renderer != "braille" {
 		t.Fatalf("unexpected display options: %+v", options)
 	}
-	if options.ProfileDir != ".term-browser/profile" || options.Locale != "ja-JP" || options.Timezone != "Asia/Tokyo" {
+	if options.ProfileDir != ".term-browser/profile" || options.DeviceScaleFactor != 2 {
 		t.Fatalf("unexpected browser settings: %+v", options)
-	}
-	if options.NavigationTimeout != 3*time.Second {
-		t.Fatalf("unexpected navigation timeout: %s", options.NavigationTimeout)
 	}
 }
 
@@ -64,10 +58,6 @@ func TestShouldUseInteractiveRequiresTerminal(t *testing.T) {
 	if shouldUseInteractive(options, false) {
 		t.Fatal("expected non-terminal runs to be non-interactive")
 	}
-	options.Console = false
-	if shouldUseInteractive(options, true) {
-		t.Fatal("expected --no-console to be non-interactive")
-	}
 }
 
 func TestWriteDisplayUsesCRLFWhenInteractive(t *testing.T) {
@@ -88,10 +78,10 @@ func TestWriteDisplayFinalLineDoesNotScrollInteractiveScreen(t *testing.T) {
 	}
 }
 
-func TestParseArgsRejectsPlaywrightSpecificOptions(t *testing.T) {
+func TestParseArgsRejectsUnknownOptions(t *testing.T) {
 	_, err := ParseArgs([]string{"https://example.com", "--browser-channel", "chrome"})
 	if err == nil {
-		t.Fatal("expected --browser-channel to be rejected")
+		t.Fatal("expected unknown option to be rejected")
 	}
 }
 

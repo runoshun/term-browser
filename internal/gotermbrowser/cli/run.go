@@ -35,6 +35,9 @@ var errQuit = errors.New("quit")
 const (
 	navigationModeNormal = "normal"
 	navigationModeVim    = "vim"
+	defaultKeyScroll     = 240
+	defaultReservedRows  = 2
+	defaultWheelScroll   = 100
 	maxQueuedInputAge    = 500 * time.Millisecond
 )
 
@@ -77,16 +80,12 @@ func Run(argv []string, stdout, stderr io.Writer) error {
 		launchCDPPort = port
 	}
 	runtime, err := browser.New(browser.Options{
-		BrowserLaunchOptions: options.BrowserLaunchOptions,
-		BrowserPath:          options.BrowserPath,
-		CDPPort:              launchCDPPort,
-		CDPURL:               options.CDPEndpoint(),
-		DeviceScaleFactor:    options.DeviceScaleFactor,
-		Headless:             options.Headless,
-		Locale:               options.Locale,
-		NavigationTimeout:    options.NavigationTimeout,
-		ProfileDir:           options.ProfileDir,
-		Timezone:             options.Timezone,
+		BrowserPath:       options.BrowserPath,
+		CDPPort:           launchCDPPort,
+		CDPURL:            options.CDPEndpoint(),
+		DeviceScaleFactor: options.DeviceScaleFactor,
+		Headless:          options.Headless,
+		ProfileDir:        options.ProfileDir,
 	})
 	if err != nil {
 		return err
@@ -107,9 +106,9 @@ func Run(argv []string, stdout, stderr io.Writer) error {
 		}
 		defer removeSessionRecord(options.Session)
 	}
-	session := terminal.NewSession(os.Stdin, stdout, options.Console)
+	session := terminal.NewSession(os.Stdin, stdout, true)
 	interactive := shouldUseInteractive(options, session.IsTerminal())
-	altScreen := options.AltScreen == "true" || (options.AltScreen == "auto" && interactive && options.Display)
+	altScreen := options.AltScreen && interactive && options.Display
 	if interactive {
 		if err := session.Start(altScreen); err != nil {
 			return err
@@ -138,7 +137,7 @@ func Run(argv []string, stdout, stderr io.Writer) error {
 }
 
 func shouldUseInteractive(options Options, isTerminal bool) bool {
-	return options.Console && options.Display && options.Frames == 0 && isTerminal
+	return options.Display && options.Frames == 0 && isTerminal
 }
 
 func (a *app) loop() error {
@@ -328,13 +327,13 @@ func (a *app) vimBatchForInput(input terminal.Input) (vimInputBatch, bool) {
 	}
 	switch input.Key {
 	case "j":
-		return vimInputBatch{scrollY: a.options.KeyScrollPixels}, true
+		return vimInputBatch{scrollY: defaultKeyScroll}, true
 	case "k":
-		return vimInputBatch{scrollY: -a.options.KeyScrollPixels}, true
+		return vimInputBatch{scrollY: -defaultKeyScroll}, true
 	case "h":
-		return vimInputBatch{scrollX: -a.options.KeyScrollPixels}, true
+		return vimInputBatch{scrollX: -defaultKeyScroll}, true
 	case "l":
-		return vimInputBatch{scrollX: a.options.KeyScrollPixels}, true
+		return vimInputBatch{scrollX: defaultKeyScroll}, true
 	case "Ctrl-f":
 		return vimInputBatch{scrollY: a.layout().ViewportHeight / 2}, true
 	case "Ctrl-b":
@@ -357,9 +356,9 @@ func (a *app) wheelBatchForInput(input terminal.Input) (wheelInputBatch, bool) {
 		return wheelInputBatch{}, false
 	}
 	if input.Mouse.Button == "wheelUp" {
-		return wheelInputBatch{scrollY: -a.options.WheelScrollPixels}, true
+		return wheelInputBatch{scrollY: -defaultWheelScroll}, true
 	}
-	return wheelInputBatch{scrollY: a.options.WheelScrollPixels}, true
+	return wheelInputBatch{scrollY: defaultWheelScroll}, true
 }
 
 func (b *wheelInputBatch) merge(next wheelInputBatch) {
@@ -434,7 +433,7 @@ func (a *app) renderDisplay(output, pageURL string, loading bool, layout termina
 		}
 		return
 	}
-	if a.options.ClearEachFrame || a.session.Alt {
+	if a.session.Alt {
 		_, _ = fmt.Fprint(a.stdout, "\x1b[H")
 	}
 	if layout.HeaderRows > 0 {
@@ -520,13 +519,13 @@ func (a *app) handleInput(input terminal.Input) (bool, error) {
 	case "o":
 		a.startAddressEdit(a.runtime.CurrentURL())
 	case "j":
-		return false, a.runtime.ScrollBy(0, a.options.KeyScrollPixels)
+		return false, a.runtime.ScrollBy(0, defaultKeyScroll)
 	case "k":
-		return false, a.runtime.ScrollBy(0, -a.options.KeyScrollPixels)
+		return false, a.runtime.ScrollBy(0, -defaultKeyScroll)
 	case "h":
-		return false, a.runtime.ScrollBy(-a.options.KeyScrollPixels, 0)
+		return false, a.runtime.ScrollBy(-defaultKeyScroll, 0)
 	case "l":
-		return false, a.runtime.ScrollBy(a.options.KeyScrollPixels, 0)
+		return false, a.runtime.ScrollBy(defaultKeyScroll, 0)
 	case "g":
 		return false, a.runtime.ScrollTo("top")
 	case "G":
@@ -704,9 +703,9 @@ func (a *app) handleMouse(mouse terminal.Mouse) error {
 	layout := a.layout()
 	if mouse.Action == "wheel" {
 		if mouse.Button == "wheelUp" {
-			return a.runtime.ScrollBy(0, -a.options.WheelScrollPixels)
+			return a.runtime.ScrollBy(0, -defaultWheelScroll)
 		}
-		return a.runtime.ScrollBy(0, a.options.WheelScrollPixels)
+		return a.runtime.ScrollBy(0, defaultWheelScroll)
 	}
 	if mouse.Action != "press" || mouse.Button != "left" {
 		return nil
@@ -800,7 +799,7 @@ func (a *app) startAddressEdit(text string) {
 }
 
 func (a *app) layout() terminal.Layout {
-	return a.session.Size(a.options.Cols, a.options.Rows, a.options.ReservedRows, terminal.CellOption{
+	return a.session.Size(a.options.Cols, a.options.Rows, defaultReservedRows, terminal.CellOption{
 		Mode:   a.options.Cell.Mode,
 		Width:  a.options.Cell.Width,
 		Height: a.options.Cell.Height,

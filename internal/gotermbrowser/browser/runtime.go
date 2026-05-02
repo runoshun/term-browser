@@ -19,17 +19,13 @@ import (
 )
 
 type Options struct {
-	BrowserLaunchOptions map[string]any
-	BrowserPath          string
-	CDPPort              int
-	CDPURL               string
-	Cwd                  string
-	DeviceScaleFactor    float64
-	Headless             bool
-	Locale               string
-	NavigationTimeout    time.Duration
-	ProfileDir           string
-	Timezone             string
+	BrowserPath       string
+	CDPPort           int
+	CDPURL            string
+	Cwd               string
+	DeviceScaleFactor float64
+	Headless          bool
+	ProfileDir        string
 }
 
 const (
@@ -71,7 +67,7 @@ func New(options Options) (*Runtime, error) {
 		ctx:         ctx,
 		cwd:         cwd,
 		deviceScale: defaultFloat(options.DeviceScaleFactor, 1),
-		navTimeout:  defaultDuration(options.NavigationTimeout, 10*time.Second),
+		navTimeout:  10 * time.Second,
 		zoom:        1,
 	}
 	if err := chromedp.Run(ctx); err != nil {
@@ -80,11 +76,6 @@ func New(options Options) (*Runtime, error) {
 			return nil, fmt.Errorf("failed to connect to Chrome at %s: %s", options.CDPURL, err)
 		}
 		return nil, fmt.Errorf("failed to launch Chrome: %s", chromeLaunchError(err))
-	}
-	if options.Timezone != "" {
-		_ = chromedp.Run(ctx, chromedp.ActionFunc(func(ctx context.Context) error {
-			return emulation.SetTimezoneOverride(options.Timezone).Do(ctx)
-		}))
 	}
 	return runtime, nil
 }
@@ -108,16 +99,9 @@ func newContext(options Options) (context.Context, context.CancelFunc, error) {
 	if options.ProfileDir != "" {
 		allocatorOptions = append(allocatorOptions, chromedp.UserDataDir(expandUser(options.ProfileDir)))
 	}
-	if options.Locale != "" {
-		allocatorOptions = append(allocatorOptions, chromedp.Flag("lang", options.Locale))
-	}
 	if options.CDPPort > 0 {
 		allocatorOptions = append(allocatorOptions, chromedp.Flag("remote-debugging-port", fmt.Sprintf("%d", options.CDPPort)))
 		allocatorOptions = append(allocatorOptions, chromedp.Flag("remote-debugging-address", "127.0.0.1"))
-	}
-	for _, arg := range launchArgs(options.BrowserLaunchOptions) {
-		name, value := splitLaunchArg(arg)
-		allocatorOptions = append(allocatorOptions, chromedp.Flag(name, value))
 	}
 	allocCtx, allocCancel := chromedp.NewExecAllocator(context.Background(), allocatorOptions...)
 	ctx, cancel := chromedp.NewContext(allocCtx)
@@ -470,30 +454,6 @@ requestAnimationFrame(tick);
 })`, scrollStableWaitMilliseconds)
 }
 
-func launchArgs(value map[string]any) []string {
-	raw, ok := value["args"]
-	if !ok {
-		return nil
-	}
-	items, ok := raw.([]any)
-	if !ok {
-		return nil
-	}
-	args := make([]string, 0, len(items))
-	for _, item := range items {
-		args = append(args, fmt.Sprint(item))
-	}
-	return args
-}
-
-func splitLaunchArg(arg string) (string, any) {
-	arg = strings.TrimPrefix(arg, "--")
-	if before, after, ok := strings.Cut(arg, "="); ok {
-		return before, after
-	}
-	return arg, true
-}
-
 func virtualMouseOverlayScript(x, y int) string {
 	return fmt.Sprintf(`(() => {
 const id = "term-browser-virtual-mouse";
@@ -570,13 +530,6 @@ func zoomString(value float64) string {
 	}
 	data, _ := json.Marshal(value)
 	return string(data)
-}
-
-func defaultDuration(value, fallback time.Duration) time.Duration {
-	if value > 0 {
-		return value
-	}
-	return fallback
 }
 
 func defaultFloat(value, fallback float64) float64 {

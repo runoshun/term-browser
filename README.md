@@ -55,30 +55,22 @@ Useful flags:
 - `--cell auto`: query the terminal text area size and derive CSS pixels per
   terminal cell, falling back to 10x20 if the terminal does not answer. Use
   `--cell 10x20` to force a value.
-- `--device-scale-factor 2`: render the page with a higher Chromium device
-  scale factor for sharper screenshots on HiDPI terminals.
+- `--dpr 2`: render the page with a higher Chromium device scale factor for
+  sharper screenshots on HiDPI terminals.
 - `--profile-dir ~/.local/share/term-browser/profiles/default`: use a
   persistent browser profile for cookies, local storage, and login state across
   launches. This is the default.
 - `--browser-path /path/to/chrome`: use an explicit Chromium/Chrome executable.
 - `--cdp-url http://127.0.0.1:9222` or `--cdp-port 9222`: connect to an
   already running Chrome with remote debugging enabled.
-- `--browser-launch-options '{"args":["--disable-gpu"],"timeout":30000}'`:
-  pass extra launch options to Chromium. `args` are appended.
 - `--headful`: launch a visible browser window instead of headless mode. This
   requires a desktop/display environment.
-- `--locale ja-JP --timezone Asia/Tokyo`: set browser locale and time zone.
-- `--reserved-rows 2`: terminal rows kept for the header and footer.
-- `--wheel-scroll 100`: CSS pixels per terminal mouse wheel event.
-- `--key-scroll 240`: CSS pixels per `j` / `k` / `h` / `l` scroll.
 - `--renderer auto|kitty|iterm2|block|quadrant|braille`: choose output
   renderer. `auto` detects kitty/ghostty, including the current tmux client
   when possible.
 - `--session tb`: write CDP session metadata so another `term-browser` process
   can navigate the running tab. Defaults to `default`.
-- `--alt-screen` / `--no-alt-screen`: control alternate-screen rendering.
-- `--clear-each-frame`: clear the screen before every frame.
-- `--no-console`: disable keyboard controls.
+- `--no-alt-screen`: keep rendering in the current terminal buffer.
 - `--no-display`: capture screenshots and print metadata only.
 
 ## Keyboard And Mouse Console

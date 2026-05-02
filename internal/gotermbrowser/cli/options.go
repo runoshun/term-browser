@@ -1,7 +1,6 @@
 package cli
 
 import (
-	"encoding/json"
 	"fmt"
 	"os"
 	"strconv"
@@ -16,56 +15,39 @@ type CellOption struct {
 }
 
 type Options struct {
-	AltScreen            string
-	BrowserLaunchOptions map[string]any
-	BrowserPath          string
-	CDPPort              int
-	CDPURL               string
-	Cell                 CellOption
-	ClearEachFrame       bool
-	Cols                 int
-	Console              bool
-	DeviceScaleFactor    float64
-	Display              bool
-	Frames               int
-	Headless             bool
-	Help                 bool
-	Interval             time.Duration
-	KeyScrollPixels      int
-	Locale               string
-	NavigationTimeout    time.Duration
-	ProfileDir           string
-	Renderer             string
-	ReservedRows         int
-	Rows                 int
-	Session              string
-	Target               string
-	Timezone             string
-	WheelScrollPixels    int
+	AltScreen         bool
+	BrowserPath       string
+	CDPPort           int
+	CDPURL            string
+	Cell              CellOption
+	Cols              int
+	DeviceScaleFactor float64
+	Display           bool
+	Frames            int
+	Headless          bool
+	Help              bool
+	Interval          time.Duration
+	ProfileDir        string
+	Renderer          string
+	Rows              int
+	Session           string
+	Target            string
 }
 
 func DefaultOptions() Options {
 	return Options{
-		AltScreen:            "auto",
-		BrowserLaunchOptions: map[string]any{},
-		BrowserPath:          firstNonEmpty(os.Getenv("TERM_BROWSER_BROWSER_PATH"), os.Getenv("CHROME_PATH"), os.Getenv("PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH")),
-		CDPPort:              positiveIntFromEnv("TERM_BROWSER_CDP_PORT", 0),
-		CDPURL:               strings.TrimSpace(os.Getenv("TERM_BROWSER_CDP_URL")),
-		Cell:                 CellOption{Mode: "auto", Width: 10, Height: 20},
-		Console:              true,
-		DeviceScaleFactor:    1,
-		Display:              true,
-		Headless:             true,
-		Interval:             5 * time.Second,
-		KeyScrollPixels:      240,
-		Locale:               os.Getenv("TERM_BROWSER_LOCALE"),
-		NavigationTimeout:    durationFromEnv("TERM_BROWSER_NAVIGATION_TIMEOUT", 10*time.Second),
-		ProfileDir:           firstNonEmpty(os.Getenv("TERM_BROWSER_PROFILE_DIR"), "~/.local/share/term-browser/profiles/default"),
-		Renderer:             "auto",
-		ReservedRows:         2,
-		Session:              defaultSession(),
-		Timezone:             os.Getenv("TERM_BROWSER_TIMEZONE"),
-		WheelScrollPixels:    100,
+		AltScreen:         true,
+		BrowserPath:       firstNonEmpty(os.Getenv("TERM_BROWSER_BROWSER_PATH"), os.Getenv("CHROME_PATH"), os.Getenv("PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH")),
+		CDPPort:           positiveIntFromEnv("TERM_BROWSER_CDP_PORT", 0),
+		CDPURL:            strings.TrimSpace(os.Getenv("TERM_BROWSER_CDP_URL")),
+		Cell:              CellOption{Mode: "auto", Width: 10, Height: 20},
+		DeviceScaleFactor: 1,
+		Display:           true,
+		Headless:          true,
+		Interval:          5 * time.Second,
+		ProfileDir:        firstNonEmpty(os.Getenv("TERM_BROWSER_PROFILE_DIR"), "~/.local/share/term-browser/profiles/default"),
+		Renderer:          "auto",
+		Session:           defaultSession(),
 	}
 }
 
@@ -132,7 +114,7 @@ func ParseArgs(argv []string) (Options, error) {
 				return options, err
 			}
 			index = next
-		case "--device-scale-factor", "--dpr":
+		case "--dpr":
 			value, next, err := readValue(argv, index, arg)
 			if err != nil {
 				return options, err
@@ -173,78 +155,9 @@ func ParseArgs(argv []string) (Options, error) {
 				return options, err
 			}
 			index = next
-		case "--browser-launch-options", "--chromium-launch-options":
-			value, next, err := readValue(argv, index, arg)
-			if err != nil {
-				return options, err
-			}
-			if err := json.Unmarshal([]byte(value), &options.BrowserLaunchOptions); err != nil {
-				return options, fmt.Errorf("%s must be a JSON object: %w", arg, err)
-			}
-			if options.BrowserLaunchOptions == nil {
-				return options, fmt.Errorf("%s must be a JSON object", arg)
-			}
-			index = next
-		case "--browser-channel", "--playwright-package":
-			return options, fmt.Errorf("%s is Playwright-specific and is not supported; use --browser-path", arg)
 		case "--headful":
 			options.Headless = false
 			index++
-		case "--locale":
-			value, next, err := readValue(argv, index, arg)
-			if err != nil {
-				return options, err
-			}
-			options.Locale = value
-			index = next
-		case "--timezone":
-			value, next, err := readValue(argv, index, arg)
-			if err != nil {
-				return options, err
-			}
-			options.Timezone = value
-			index = next
-		case "--navigation-timeout":
-			value, next, err := readValue(argv, index, arg)
-			if err != nil {
-				return options, err
-			}
-			ms, err := parsePositiveInt(value, arg)
-			if err != nil {
-				return options, err
-			}
-			options.NavigationTimeout = time.Duration(ms) * time.Millisecond
-			index = next
-		case "--reserved-rows":
-			value, next, err := readValue(argv, index, arg)
-			if err != nil {
-				return options, err
-			}
-			options.ReservedRows, err = parseNonNegativeInt(value, arg)
-			if err != nil {
-				return options, err
-			}
-			index = next
-		case "--wheel-scroll":
-			value, next, err := readValue(argv, index, arg)
-			if err != nil {
-				return options, err
-			}
-			options.WheelScrollPixels, err = parsePositiveInt(value, arg)
-			if err != nil {
-				return options, err
-			}
-			index = next
-		case "--key-scroll":
-			value, next, err := readValue(argv, index, arg)
-			if err != nil {
-				return options, err
-			}
-			options.KeyScrollPixels, err = parsePositiveInt(value, arg)
-			if err != nil {
-				return options, err
-			}
-			index = next
 		case "--renderer", "-r":
 			value, next, err := readValue(argv, index, arg)
 			if err != nil {
@@ -259,17 +172,8 @@ func ParseArgs(argv []string) (Options, error) {
 			}
 			options.Session = strings.TrimSpace(value)
 			index = next
-		case "--alt-screen":
-			options.AltScreen = "true"
-			index++
 		case "--no-alt-screen":
-			options.AltScreen = "false"
-			index++
-		case "--clear-each-frame":
-			options.ClearEachFrame = true
-			index++
-		case "--no-console":
-			options.Console = false
+			options.AltScreen = false
 			index++
 		case "--no-display":
 			options.Display = false
@@ -318,25 +222,15 @@ Options:
   --cols <count>             Override terminal columns.
   --rows <count>             Override terminal rows.
   --cell <width>x<height>    Terminal cell size in CSS pixels. Default: auto.
-  --device-scale-factor <n>  Chromium device scale factor. Default: 1.
+  --dpr <n>                  Chromium device scale factor. Default: 1.
   --profile-dir <path>       Persistent browser profile directory.
   --browser-path <path>      Use an explicit Chromium/Chrome executable.
   --cdp-url <url>            Connect to a running Chrome CDP endpoint.
   --cdp-port <port>          Connect to a running Chrome on 127.0.0.1:<port>.
-  --browser-launch-options <json>
-                             Extra Chromium launch options as JSON. "args" are appended.
   --headful                  Launch a visible browser window instead of headless mode.
-  --locale <locale>          Browser locale.
-  --timezone <id>            Browser time zone.
-  --navigation-timeout <ms>  Navigation timeout. Default: 10000.
-  --reserved-rows <count>    Rows kept for header/footer chrome. Default: 2.
-  --wheel-scroll <pixels>    Pixels per terminal mouse wheel event. Default: 100.
-  --key-scroll <pixels>      Pixels per j/k/h/l key scroll. Default: 240.
   --renderer <name>          auto, kitty, iterm2, block, braille, quadrant, or sixel.
   -s, --session <name>       Record CDP session metadata for external open commands. Default: default.
-  --alt-screen / --no-alt-screen
-  --clear-each-frame
-  --no-console
+  --no-alt-screen            Keep rendering in the current terminal buffer.
   --no-display
   -h, --help
 
@@ -399,18 +293,6 @@ func parseCell(value string) (CellOption, error) {
 		return CellOption{}, err
 	}
 	return CellOption{Mode: "fixed", Width: width, Height: height}, nil
-}
-
-func durationFromEnv(name string, fallback time.Duration) time.Duration {
-	value := strings.TrimSpace(os.Getenv(name))
-	if value == "" {
-		return fallback
-	}
-	ms, err := strconv.Atoi(value)
-	if err != nil || ms <= 0 {
-		return fallback
-	}
-	return time.Duration(ms) * time.Millisecond
 }
 
 func positiveIntFromEnv(name string, fallback int) int {

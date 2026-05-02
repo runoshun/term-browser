@@ -19,7 +19,7 @@ func TestCoalesceVimInputAggregatesScroll(t *testing.T) {
 	if batch == nil {
 		t.Fatal("expected vim scroll batch")
 	}
-	if batch.scrollY != application.options.KeyScrollPixels || batch.scrollX != application.options.KeyScrollPixels {
+	if batch.scrollY != defaultKeyScroll || batch.scrollX != defaultKeyScroll {
 		t.Fatalf("unexpected scroll batch: %+v", batch)
 	}
 }
@@ -83,7 +83,7 @@ func TestCoalesceVimInputAggregatesInMouseMode(t *testing.T) {
 	if batch == nil {
 		t.Fatal("expected vim scroll batch while virtual mouse is visible")
 	}
-	if batch.scrollY != 0 || batch.scrollX != application.options.KeyScrollPixels {
+	if batch.scrollY != 0 || batch.scrollX != defaultKeyScroll {
 		t.Fatalf("unexpected scroll batch: %+v", batch)
 	}
 }
@@ -122,7 +122,7 @@ func TestCoalesceWheelInputAggregatesQueuedWheelEvents(t *testing.T) {
 	if batch == nil {
 		t.Fatal("expected wheel batch")
 	}
-	want := application.options.WheelScrollPixels * 2
+	want := defaultWheelScroll * 2
 	if batch.scrollY != want {
 		t.Fatalf("unexpected wheel scroll: got %d, want %d", batch.scrollY, want)
 	}
@@ -141,7 +141,7 @@ func TestCoalesceWheelInputPreservesNextNonWheelInput(t *testing.T) {
 	if batch == nil {
 		t.Fatal("expected wheel batch")
 	}
-	want := application.options.WheelScrollPixels * 2
+	want := defaultWheelScroll * 2
 	if batch.scrollY != want {
 		t.Fatalf("unexpected wheel scroll: got %d, want %d", batch.scrollY, want)
 	}
@@ -161,7 +161,7 @@ func TestCoalesceWheelInputDropsStaleQueuedWheelEvents(t *testing.T) {
 	if batch == nil {
 		t.Fatal("expected wheel batch")
 	}
-	want := application.options.WheelScrollPixels * 2
+	want := defaultWheelScroll * 2
 	if batch.scrollY != want {
 		t.Fatalf("unexpected wheel scroll after stale drop: got %d, want %d", batch.scrollY, want)
 	}
