@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"term-browser/internal/gotermbrowser/terminal"
+	"github.com/runoshun/term-browser/internal/gotermbrowser/terminal"
 )
 
 func TestCoalesceVimInputAggregatesScroll(t *testing.T) {

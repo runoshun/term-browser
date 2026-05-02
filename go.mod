@@ -1,4 +1,4 @@
-module term-browser
+module github.com/runoshun/term-browser
 
 go 1.24.0
 

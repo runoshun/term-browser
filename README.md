@@ -18,7 +18,7 @@ terminal with kitty graphics, iTerm2 inline images, or ANSI text renderers.
 Install from source:
 
 ```bash
-go install ./cmd/term-browser
+go install github.com/runoshun/term-browser/cmd/term-browser@latest
 ```
 
 Build locally:

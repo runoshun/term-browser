@@ -7,7 +7,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"term-browser/internal/gotermbrowser/browser"
+	"github.com/runoshun/term-browser/internal/gotermbrowser/browser"
 )
 
 func TestSessionRecordPathUsesXDGStateHome(t *testing.T) {

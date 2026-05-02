@@ -8,9 +8,9 @@ import (
 	"strings"
 	"time"
 
-	"term-browser/internal/gotermbrowser/browser"
-	"term-browser/internal/gotermbrowser/renderers"
-	"term-browser/internal/gotermbrowser/terminal"
+	"github.com/runoshun/term-browser/internal/gotermbrowser/browser"
+	"github.com/runoshun/term-browser/internal/gotermbrowser/renderers"
+	"github.com/runoshun/term-browser/internal/gotermbrowser/terminal"
 )
 
 type app struct {

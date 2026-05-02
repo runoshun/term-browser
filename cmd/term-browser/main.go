@@ -3,7 +3,7 @@ package main
 import (
 	"os"
 
-	"term-browser/internal/gotermbrowser/cli"
+	"github.com/runoshun/term-browser/internal/gotermbrowser/cli"
 )
 
 func main() {

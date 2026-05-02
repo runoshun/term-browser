@@ -14,7 +14,7 @@ import (
 	"syscall"
 	"time"
 
-	"term-browser/internal/gotermbrowser/browser"
+	"github.com/runoshun/term-browser/internal/gotermbrowser/browser"
 )
 
 type sessionRecord struct {
