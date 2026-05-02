@@ -6,35 +6,16 @@ terminal with kitty graphics, iTerm2 inline images, or ANSI text renderers.
 
 ## Requirements
 
-- Go 1.24.13. Run `mise install` in this repository to install the configured
-  Go toolchain.
+- Go 1.24.13.
 - A Chromium or Chrome executable. The browser is discovered from
   `--browser-path`, `TERM_BROWSER_BROWSER_PATH`, `CHROME_PATH`,
   `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH`, common system paths, or a local
   Playwright browser cache.
 
-## Build And Install
-
-Install from source:
+## Install
 
 ```bash
 go install github.com/runoshun/term-browser/cmd/term-browser@latest
-```
-
-Build locally:
-
-```bash
-mise run build
-mise run install
-```
-
-`mise run build` writes `dist/term-browser`.
-`mise run install` copies that binary to `~/.local/bin/term-browser`.
-
-You can also run without installing:
-
-```bash
-go run ./cmd/term-browser examples/demo.html --renderer block
 ```
 
 ## Usage
@@ -105,7 +86,7 @@ keyboard and mouse console:
 - `?`: show the key summary.
 
 Local HTML files are served through a temporary `127.0.0.1` HTTP server instead
-of `file://`, so local smoke tests and browser navigation use the same path.
+of `file://`, so local files and remote URLs use the same browser path.
 
 ## External Open
 
@@ -157,40 +138,6 @@ image is anchored to the tmux pane instead of the outer terminal cursor. This
 requires kitty 0.28.0 or newer.
 
 If tmux cannot report the outer terminal, use `--renderer kitty` explicitly.
-
-Renderer output can be captured without a TTY:
-
-```bash
-term-browser examples/demo.html --frames 1 --renderer kitty > .term-browser/kitty.out
-term-browser examples/demo.html --frames 1 --renderer iterm2 > .term-browser/iterm2.out
-term-browser examples/demo.html --frames 1 --renderer block --cols 40 --rows 12 > .term-browser/block.out
-```
-
-## Smoke Test
-
-```bash
-go fmt ./...
-go vet ./...
-go test ./...
-mise run build
-go run ./cmd/term-browser --help
-go run ./cmd/term-browser examples/demo.html --frames 1 --no-display
-go run ./cmd/term-browser examples/demo.html --frames 2 --interval 1 --no-display
-```
-
-In restricted sandboxes, Chromium may need to run outside the sandbox because
-browser subprocesses can require syscalls or runtime directories that the
-sandbox blocks.
-
-## Release
-
-Tagged releases are built by GoReleaser. Create a tag such as `v0.1.0` and push
-it to publish Linux and macOS archives through GitHub Releases.
-
-```bash
-git tag v0.1.0
-git push origin v0.1.0
-```
 
 ## License
 
