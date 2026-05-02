@@ -103,37 +103,6 @@ func TestRunCDPURLCommandPrintsSessionCDPURL(t *testing.T) {
 	}
 }
 
-func TestRunCDPPortCommandPrintsSessionCDPPort(t *testing.T) {
-	t.Setenv("XDG_STATE_HOME", t.TempDir())
-	record := sessionRecord{
-		Session:  "tb",
-		PID:      os.Getpid(),
-		CDPURL:   "http://127.0.0.1:9222/",
-		TargetID: "target-1",
-		PageURL:  "https://example.com",
-	}
-	if err := writeSessionRecord(record); err != nil {
-		t.Fatal(err)
-	}
-	var output bytes.Buffer
-	if err := runCDPPortCommand([]string{"--session", "tb"}, &output); err != nil {
-		t.Fatal(err)
-	}
-	if output.String() != "9222\n" {
-		t.Fatalf("unexpected cdp-port output: %q", output.String())
-	}
-}
-
-func TestCDPPortSupportsWebSocketURL(t *testing.T) {
-	port, err := cdpPort("ws://127.0.0.1:3333/devtools/browser/abc")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if port != 3333 {
-		t.Fatalf("unexpected port: %d", port)
-	}
-}
-
 func TestIsStaleSessionError(t *testing.T) {
 	if !isStaleSessionError(fmt.Errorf("wrapped: %w", browser.ErrTargetNotFound)) {
 		t.Fatal("expected target-not-found to be stale")

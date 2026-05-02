@@ -5,11 +5,9 @@ import (
 	"errors"
 	"fmt"
 	"net"
-	"net/url"
 	"os"
 	"path/filepath"
 	"runtime"
-	"strconv"
 	"strings"
 	"syscall"
 	"time"
@@ -274,23 +272,6 @@ func runCDPURLCommand(argv []string, stdout ioWriter) error {
 	return nil
 }
 
-func runCDPPortCommand(argv []string, stdout ioWriter) error {
-	record, help, err := readLiveSessionCommandRecord(argv)
-	if err != nil {
-		return err
-	}
-	if help {
-		_, _ = fmt.Fprint(stdout, cdpPortCommandUsage())
-		return nil
-	}
-	port, err := cdpPort(record.CDPURL)
-	if err != nil {
-		return err
-	}
-	_, _ = fmt.Fprintln(stdout, port)
-	return nil
-}
-
 func readLiveSessionCommandRecord(argv []string) (*sessionRecord, bool, error) {
 	options, err := parseSessionCommandArgs(argv)
 	if err != nil {
@@ -311,29 +292,6 @@ func readLiveSessionCommandRecord(argv []string) (*sessionRecord, bool, error) {
 		return nil, false, fmt.Errorf("session %q is stale", options.Session)
 	}
 	return &record, false, nil
-}
-
-func cdpPort(cdpURL string) (int, error) {
-	parsed, err := url.Parse(cdpURL)
-	if err != nil || parsed.Host == "" {
-		return 0, fmt.Errorf("invalid CDP URL: %s", cdpURL)
-	}
-	portText := parsed.Port()
-	if portText == "" {
-		switch parsed.Scheme {
-		case "http", "ws":
-			return 80, nil
-		case "https", "wss":
-			return 443, nil
-		default:
-			return 0, fmt.Errorf("CDP URL does not include a port: %s", cdpURL)
-		}
-	}
-	port, err := strconv.Atoi(portText)
-	if err != nil || port <= 0 {
-		return 0, fmt.Errorf("invalid CDP URL port: %s", cdpURL)
-	}
-	return port, nil
 }
 
 func isStaleSessionError(err error) bool {
@@ -361,16 +319,6 @@ Options:
 func cdpURLCommandUsage() string {
 	return `Usage:
   term-browser cdp-url [--session <name>]
-
-Options:
-  -s, --session <name>       Running term-browser session name. Default: default.
-  -h, --help                 Show this help.
-`
-}
-
-func cdpPortCommandUsage() string {
-	return `Usage:
-  term-browser cdp-port [--session <name>]
 
 Options:
   -s, --session <name>       Running term-browser session name. Default: default.

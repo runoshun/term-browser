@@ -43,7 +43,6 @@ go run ./cmd/term-browser examples/demo.html --renderer block
 term-browser <url-or-html-file> [options]
 term-browser open [--session <name>] <url>
 term-browser cdp-url [--session <name>]
-term-browser cdp-port [--session <name>]
 ```
 
 Useful flags:
@@ -60,8 +59,8 @@ Useful flags:
   persistent browser profile for cookies, local storage, and login state across
   launches. This is the default.
 - `--browser-path /path/to/chrome`: use an explicit Chromium/Chrome executable.
-- `--cdp-url http://127.0.0.1:9222` or `--cdp-port 9222`: connect to an
-  already running Chrome with remote debugging enabled.
+- `--cdp-url http://127.0.0.1:9222`: connect to an already running Chrome with
+  remote debugging enabled.
 - `--browser-launch-options '{"args":["--lang=ja-JP"]}'`: pass extra Chromium
   launch flags. `args` are appended.
 - `--headful`: launch a visible browser window instead of headless mode. This
@@ -127,12 +126,6 @@ Print the running session's CDP endpoint for tools such as `playwright-cli`:
 
 ```bash
 playwright-cli attach --cdp="$(term-browser cdp-url)"
-```
-
-If only the port is needed:
-
-```bash
-term-browser cdp-port
 ```
 
 Session metadata is stored under `$XDG_STATE_HOME/term-browser/sessions`, or

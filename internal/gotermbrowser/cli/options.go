@@ -19,7 +19,6 @@ type Options struct {
 	AltScreen            bool
 	BrowserLaunchOptions map[string]any
 	BrowserPath          string
-	CDPPort              int
 	CDPURL               string
 	Cell                 CellOption
 	Cols                 int
@@ -41,7 +40,6 @@ func DefaultOptions() Options {
 		AltScreen:            true,
 		BrowserLaunchOptions: map[string]any{},
 		BrowserPath:          firstNonEmpty(os.Getenv("TERM_BROWSER_BROWSER_PATH"), os.Getenv("CHROME_PATH"), os.Getenv("PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH")),
-		CDPPort:              positiveIntFromEnv("TERM_BROWSER_CDP_PORT", 0),
 		CDPURL:               strings.TrimSpace(os.Getenv("TERM_BROWSER_CDP_URL")),
 		Cell:                 CellOption{Mode: "auto", Width: 10, Height: 20},
 		DeviceScaleFactor:    1,
@@ -145,16 +143,6 @@ func ParseArgs(argv []string) (Options, error) {
 			}
 			options.CDPURL = strings.TrimSpace(value)
 			index = next
-		case "--cdp-port":
-			value, next, err := readValue(argv, index, arg)
-			if err != nil {
-				return options, err
-			}
-			options.CDPPort, err = parsePositiveInt(value, arg)
-			if err != nil {
-				return options, err
-			}
-			index = next
 		case "--browser-launch-options":
 			value, next, err := readValue(argv, index, arg)
 			if err != nil {
@@ -204,18 +192,12 @@ func ParseArgs(argv []string) (Options, error) {
 	if options.Target == "" && !options.Help {
 		options.Target = "about:blank"
 	}
-	if options.CDPURL != "" && options.CDPPort > 0 {
-		return options, fmt.Errorf("--cdp-url and --cdp-port cannot be used together")
-	}
 	return options, nil
 }
 
 func (o Options) CDPEndpoint() string {
 	if o.CDPURL != "" {
 		return o.CDPURL
-	}
-	if o.CDPPort > 0 {
-		return fmt.Sprintf("http://127.0.0.1:%d/", o.CDPPort)
 	}
 	return ""
 }
@@ -225,7 +207,6 @@ func Usage() string {
   term-browser <url-or-html-file> [options]
   term-browser open [--session <name>] <url>
   term-browser cdp-url [--session <name>]
-  term-browser cdp-port [--session <name>]
 
 Options:
   --interval <seconds>       Refresh interval. Default: 5.
@@ -237,7 +218,6 @@ Options:
   --profile-dir <path>       Persistent browser profile directory.
   --browser-path <path>      Use an explicit Chromium/Chrome executable.
   --cdp-url <url>            Connect to a running Chrome CDP endpoint.
-  --cdp-port <port>          Connect to a running Chrome on 127.0.0.1:<port>.
   --browser-launch-options <json>
                              Extra Chromium launch options as JSON. "args" are appended.
   --headful                  Launch a visible browser window instead of headless mode.

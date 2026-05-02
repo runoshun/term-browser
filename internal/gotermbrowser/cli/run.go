@@ -57,7 +57,7 @@ func Run(argv []string, stdout, stderr io.Writer) error {
 		return runCDPURLCommand(argv[1:], stdout)
 	}
 	if len(argv) > 0 && argv[0] == "cdp-port" {
-		return runCDPPortCommand(argv[1:], stdout)
+		return fmt.Errorf("unknown command: cdp-port")
 	}
 	options, err := ParseArgs(argv)
 	if err != nil {
