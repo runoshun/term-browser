@@ -5,7 +5,7 @@
 This is a Go CLI project for a terminal browser backed by Chromium CDP.
 
 - `cmd/term-browser/`: CLI entrypoint.
-- `internal/gotermbrowser/browser/`: Chromium discovery, CDP runtime, navigation, screenshots, and local file serving.
+- `internal/gotermbrowser/browser/`: Chromium discovery, CDP runtime, navigation, screenshots, and local file URL handling.
 - `internal/gotermbrowser/cli/`: argument parsing, command dispatch, sessions, and input handling.
 - `internal/gotermbrowser/renderers/`: terminal renderers for kitty, iTerm2, and ANSI text modes.
 - `internal/gotermbrowser/terminal/`: TTY raw mode, mouse tracking, layout, header/footer UI, and input parsing.
