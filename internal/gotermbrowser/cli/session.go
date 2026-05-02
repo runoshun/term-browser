@@ -5,9 +5,11 @@ import (
 	"errors"
 	"fmt"
 	"net"
+	"net/url"
 	"os"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"strings"
 	"syscall"
 	"time"
@@ -30,6 +32,11 @@ type openCommandOptions struct {
 	Help    bool
 	Session string
 	URL     string
+}
+
+type sessionCommandOptions struct {
+	Help    bool
+	Session string
 }
 
 const defaultSessionName = "default"
@@ -192,6 +199,31 @@ func parseOpenCommandArgs(argv []string) (openCommandOptions, error) {
 	return options, nil
 }
 
+func parseSessionCommandArgs(argv []string) (sessionCommandOptions, error) {
+	options := sessionCommandOptions{Session: defaultSession()}
+	for index := 0; index < len(argv); {
+		arg := argv[index]
+		switch arg {
+		case "-h", "--help":
+			options.Help = true
+			index++
+		case "--session", "-s":
+			value, next, err := readValue(argv, index, arg)
+			if err != nil {
+				return options, err
+			}
+			options.Session = strings.TrimSpace(value)
+			index = next
+		default:
+			if strings.HasPrefix(arg, "-") {
+				return options, fmt.Errorf("unknown option: %s", arg)
+			}
+			return options, fmt.Errorf("unexpected argument: %s", arg)
+		}
+	}
+	return options, nil
+}
+
 func runOpenCommand(argv []string, stdout ioWriter) error {
 	options, err := parseOpenCommandArgs(argv)
 	if err != nil {
@@ -229,6 +261,81 @@ func runOpenCommand(argv []string, stdout ioWriter) error {
 	return nil
 }
 
+func runCDPURLCommand(argv []string, stdout ioWriter) error {
+	record, help, err := readLiveSessionCommandRecord(argv)
+	if err != nil {
+		return err
+	}
+	if help {
+		_, _ = fmt.Fprint(stdout, cdpURLCommandUsage())
+		return nil
+	}
+	_, _ = fmt.Fprintln(stdout, record.CDPURL)
+	return nil
+}
+
+func runCDPPortCommand(argv []string, stdout ioWriter) error {
+	record, help, err := readLiveSessionCommandRecord(argv)
+	if err != nil {
+		return err
+	}
+	if help {
+		_, _ = fmt.Fprint(stdout, cdpPortCommandUsage())
+		return nil
+	}
+	port, err := cdpPort(record.CDPURL)
+	if err != nil {
+		return err
+	}
+	_, _ = fmt.Fprintln(stdout, port)
+	return nil
+}
+
+func readLiveSessionCommandRecord(argv []string) (*sessionRecord, bool, error) {
+	options, err := parseSessionCommandArgs(argv)
+	if err != nil {
+		return nil, false, err
+	}
+	if options.Help {
+		return nil, true, nil
+	}
+	if err := validateSessionName(options.Session); err != nil {
+		return nil, false, err
+	}
+	record, path, err := readSessionRecord(options.Session)
+	if err != nil {
+		return nil, false, err
+	}
+	if !processAlive(record.PID) {
+		_ = os.Remove(path)
+		return nil, false, fmt.Errorf("session %q is stale", options.Session)
+	}
+	return &record, false, nil
+}
+
+func cdpPort(cdpURL string) (int, error) {
+	parsed, err := url.Parse(cdpURL)
+	if err != nil || parsed.Host == "" {
+		return 0, fmt.Errorf("invalid CDP URL: %s", cdpURL)
+	}
+	portText := parsed.Port()
+	if portText == "" {
+		switch parsed.Scheme {
+		case "http", "ws":
+			return 80, nil
+		case "https", "wss":
+			return 443, nil
+		default:
+			return 0, fmt.Errorf("CDP URL does not include a port: %s", cdpURL)
+		}
+	}
+	port, err := strconv.Atoi(portText)
+	if err != nil || port <= 0 {
+		return 0, fmt.Errorf("invalid CDP URL port: %s", cdpURL)
+	}
+	return port, nil
+}
+
 func isStaleSessionError(err error) bool {
 	if errors.Is(err, browser.ErrTargetNotFound) {
 		return true
@@ -244,6 +351,26 @@ type ioWriter interface {
 func openCommandUsage() string {
 	return `Usage:
   term-browser open [--session <name>] <url>
+
+Options:
+  -s, --session <name>       Running term-browser session name. Default: default.
+  -h, --help                 Show this help.
+`
+}
+
+func cdpURLCommandUsage() string {
+	return `Usage:
+  term-browser cdp-url [--session <name>]
+
+Options:
+  -s, --session <name>       Running term-browser session name. Default: default.
+  -h, --help                 Show this help.
+`
+}
+
+func cdpPortCommandUsage() string {
+	return `Usage:
+  term-browser cdp-port [--session <name>]
 
 Options:
   -s, --session <name>       Running term-browser session name. Default: default.

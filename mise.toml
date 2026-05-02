@@ -8,4 +8,4 @@ run = "go build -o dist/term-browser ./cmd/term-browser"
 [tasks.install]
 description = "Install term-browser into ~/.local/bin"
 depends = ["build"]
-run = "mkdir -p ~/.local/bin && cp dist/term-browser ~/.local/bin/term-browser"
+run = "mkdir -p ~/.local/bin && cp dist/term-browser ~/.local/bin/term-browser.tmp && mv ~/.local/bin/term-browser.tmp ~/.local/bin/term-browser"

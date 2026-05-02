@@ -3,6 +3,7 @@ package cli
 import (
 	"errors"
 	"testing"
+	"time"
 
 	"term-browser/internal/gotermbrowser/terminal"
 )
@@ -146,6 +147,33 @@ func TestCoalesceWheelInputPreservesNextNonWheelInput(t *testing.T) {
 	}
 	if len(application.pendingInputs) != 1 || application.pendingInputs[0].Key != "q" {
 		t.Fatalf("expected q to remain pending, got %+v", application.pendingInputs)
+	}
+}
+
+func TestCoalesceWheelInputDropsStaleQueuedWheelEvents(t *testing.T) {
+	application := app{navigationMode: navigationModeNormal, options: DefaultOptions()}
+	old := time.Now().Add(-maxQueuedInputAge - time.Second)
+	inputs := bufferedInputs(
+		terminal.Input{Mouse: &terminal.Mouse{Action: "wheel", Button: "wheelDown"}, ReceivedAt: old},
+		terminal.Input{Mouse: &terminal.Mouse{Action: "wheel", Button: "wheelDown"}},
+	)
+	_, batch := application.coalesceWheelInput(terminal.Input{Mouse: &terminal.Mouse{Action: "wheel", Button: "wheelDown"}}, inputs)
+	if batch == nil {
+		t.Fatal("expected wheel batch")
+	}
+	want := application.options.WheelScrollPixels * 2
+	if batch.scrollY != want {
+		t.Fatalf("unexpected wheel scroll after stale drop: got %d, want %d", batch.scrollY, want)
+	}
+}
+
+func TestStaleInputKeepsQuitKeys(t *testing.T) {
+	old := time.Now().Add(-maxQueuedInputAge - time.Second)
+	if !staleInput(terminal.Input{Key: "j", ReceivedAt: old}, time.Now()) {
+		t.Fatal("expected old non-quit input to be stale")
+	}
+	if staleInput(terminal.Input{Key: "Ctrl-c", ReceivedAt: old}, time.Now()) {
+		t.Fatal("expected old Ctrl-c to be kept")
 	}
 }
 

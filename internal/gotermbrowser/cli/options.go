@@ -308,6 +308,8 @@ func Usage() string {
 	return `Usage:
   term-browser <url-or-html-file> [options]
   term-browser open [--session <name>] <url>
+  term-browser cdp-url [--session <name>]
+  term-browser cdp-port [--session <name>]
 
 Options:
   --interval <seconds>       Refresh interval. Default: 5.

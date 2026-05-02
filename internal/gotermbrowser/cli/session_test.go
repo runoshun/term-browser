@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"bytes"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -67,6 +68,69 @@ func TestParseOpenCommandArgsDefaultsSession(t *testing.T) {
 	}
 	if options.Session != defaultSessionName || options.URL != "https://example.com" {
 		t.Fatalf("unexpected open options: %+v", options)
+	}
+}
+
+func TestParseSessionCommandArgsDefaultsSession(t *testing.T) {
+	t.Setenv("TERM_BROWSER_SESSION", "")
+	options, err := parseSessionCommandArgs(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if options.Session != defaultSessionName {
+		t.Fatalf("unexpected default session: %+v", options)
+	}
+}
+
+func TestRunCDPURLCommandPrintsSessionCDPURL(t *testing.T) {
+	t.Setenv("XDG_STATE_HOME", t.TempDir())
+	record := sessionRecord{
+		Session:  "tb",
+		PID:      os.Getpid(),
+		CDPURL:   "http://127.0.0.1:9222/",
+		TargetID: "target-1",
+		PageURL:  "https://example.com",
+	}
+	if err := writeSessionRecord(record); err != nil {
+		t.Fatal(err)
+	}
+	var output bytes.Buffer
+	if err := runCDPURLCommand([]string{"--session", "tb"}, &output); err != nil {
+		t.Fatal(err)
+	}
+	if output.String() != "http://127.0.0.1:9222/\n" {
+		t.Fatalf("unexpected cdp-url output: %q", output.String())
+	}
+}
+
+func TestRunCDPPortCommandPrintsSessionCDPPort(t *testing.T) {
+	t.Setenv("XDG_STATE_HOME", t.TempDir())
+	record := sessionRecord{
+		Session:  "tb",
+		PID:      os.Getpid(),
+		CDPURL:   "http://127.0.0.1:9222/",
+		TargetID: "target-1",
+		PageURL:  "https://example.com",
+	}
+	if err := writeSessionRecord(record); err != nil {
+		t.Fatal(err)
+	}
+	var output bytes.Buffer
+	if err := runCDPPortCommand([]string{"--session", "tb"}, &output); err != nil {
+		t.Fatal(err)
+	}
+	if output.String() != "9222\n" {
+		t.Fatalf("unexpected cdp-port output: %q", output.String())
+	}
+}
+
+func TestCDPPortSupportsWebSocketURL(t *testing.T) {
+	port, err := cdpPort("ws://127.0.0.1:3333/devtools/browser/abc")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if port != 3333 {
+		t.Fatalf("unexpected port: %d", port)
 	}
 }
 

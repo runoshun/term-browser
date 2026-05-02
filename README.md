@@ -15,6 +15,14 @@ terminal with kitty graphics, iTerm2 inline images, or ANSI text renderers.
 
 ## Build And Install
 
+Install from source:
+
+```bash
+go install ./cmd/term-browser
+```
+
+Build locally:
+
 ```bash
 mise run build
 mise run install
@@ -34,6 +42,8 @@ go run ./cmd/term-browser examples/demo.html --renderer block
 ```bash
 term-browser <url-or-html-file> [options]
 term-browser open [--session <name>] <url>
+term-browser cdp-url [--session <name>]
+term-browser cdp-port [--session <name>]
 ```
 
 Useful flags:
@@ -120,6 +130,18 @@ Then navigate that running tab from another terminal:
 term-browser open https://openai.com
 ```
 
+Print the running session's CDP endpoint for tools such as `playwright-cli`:
+
+```bash
+playwright-cli attach --cdp="$(term-browser cdp-url)"
+```
+
+If only the port is needed:
+
+```bash
+term-browser cdp-port
+```
+
 Session metadata is stored under `$XDG_STATE_HOME/term-browser/sessions`, or
 `~/.local/state/term-browser/sessions` when `XDG_STATE_HOME` is unset. The
 metadata stores the process id, CDP endpoint, and target id; `open` attaches to
@@ -174,3 +196,17 @@ go run ./cmd/term-browser examples/demo.html --frames 2 --interval 1 --no-displa
 In restricted sandboxes, Chromium may need to run outside the sandbox because
 browser subprocesses can require syscalls or runtime directories that the
 sandbox blocks.
+
+## Release
+
+Tagged releases are built by GoReleaser. Create a tag such as `v0.1.0` and push
+it to publish Linux and macOS archives through GitHub Releases.
+
+```bash
+git tag v0.1.0
+git push origin v0.1.0
+```
+
+## License
+
+Apache License 2.0. See [LICENSE](LICENSE).

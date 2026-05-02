@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestHeaderShowsNavigationButtonsWithoutProductLabel(t *testing.T) {
@@ -197,6 +198,21 @@ func TestReadEscapeParsesSGRMouse(t *testing.T) {
 	input, ok := readEscape(bufio.NewReader(strings.NewReader("[<65;10;5M")), nil)
 	if !ok || input.Mouse == nil || input.Mouse.Action != "wheel" || input.Mouse.Button != "wheelDown" {
 		t.Fatalf("readEscape() = %+v,%v, want wheelDown mouse", input, ok)
+	}
+}
+
+func TestEnqueueInputTimestampsAndDropsOldestWhenFull(t *testing.T) {
+	inputs := make(chan Input, 1)
+	enqueueInput(inputs, Input{Key: "j"})
+	first := <-inputs
+	if first.ReceivedAt.IsZero() || time.Since(first.ReceivedAt) > time.Second {
+		t.Fatalf("expected fresh timestamp, got %+v", first)
+	}
+	inputs <- Input{Key: "old"}
+	enqueueInput(inputs, Input{Key: "new"})
+	got := <-inputs
+	if got.Key != "new" {
+		t.Fatalf("expected newest input to replace oldest, got %+v", got)
 	}
 }
 

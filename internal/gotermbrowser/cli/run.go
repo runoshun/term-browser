@@ -35,6 +35,7 @@ var errQuit = errors.New("quit")
 const (
 	navigationModeNormal = "normal"
 	navigationModeVim    = "vim"
+	maxQueuedInputAge    = 500 * time.Millisecond
 )
 
 type virtualMouse struct {
@@ -48,6 +49,12 @@ type virtualMouse struct {
 func Run(argv []string, stdout, stderr io.Writer) error {
 	if len(argv) > 0 && (argv[0] == "open" || argv[0] == "goto") {
 		return runOpenCommand(argv[1:], stdout)
+	}
+	if len(argv) > 0 && argv[0] == "cdp-url" {
+		return runCDPURLCommand(argv[1:], stdout)
+	}
+	if len(argv) > 0 && argv[0] == "cdp-port" {
+		return runCDPPortCommand(argv[1:], stdout)
 	}
 	options, err := ParseArgs(argv)
 	if err != nil {
@@ -156,6 +163,9 @@ func (a *app) loop() error {
 		if len(a.pendingInputs) > 0 {
 			input := a.pendingInputs[0]
 			a.pendingInputs = a.pendingInputs[1:]
+			if staleInput(input, time.Now()) {
+				continue
+			}
 			quit, err := a.processInput(input, inputs, &frame)
 			if err != nil {
 				return err
@@ -169,6 +179,9 @@ func (a *app) loop() error {
 		case input, ok := <-inputs:
 			if !ok {
 				return nil
+			}
+			if staleInput(input, time.Now()) {
+				continue
 			}
 			quit, err := a.processInput(input, inputs, &frame)
 			if err != nil {
@@ -191,6 +204,9 @@ func (a *app) loop() error {
 }
 
 func (a *app) processInput(input terminal.Input, inputs <-chan terminal.Input, frame *int) (bool, error) {
+	if staleInput(input, time.Now()) {
+		return false, nil
+	}
 	input, vimBatch := a.coalesceVimInput(input, inputs)
 	var wheelBatch *wheelInputBatch
 	if vimBatch == nil {
@@ -251,6 +267,9 @@ func (a *app) coalesceVimInput(first terminal.Input, inputs <-chan terminal.Inpu
 			if !ok {
 				return terminal.Input{}, &batch
 			}
+			if staleInput(next, time.Now()) {
+				continue
+			}
 			nextBatch, ok := a.vimBatchForInput(next)
 			if !ok {
 				return next, nil
@@ -273,6 +292,9 @@ func (a *app) coalesceWheelInput(first terminal.Input, inputs <-chan terminal.In
 			if !ok {
 				return terminal.Input{}, &batch
 			}
+			if staleInput(next, time.Now()) {
+				continue
+			}
 			nextBatch, ok := a.wheelBatchForInput(next)
 			if !ok {
 				a.pendingInputs = append(a.pendingInputs, next)
@@ -283,6 +305,17 @@ func (a *app) coalesceWheelInput(first terminal.Input, inputs <-chan terminal.In
 			return terminal.Input{}, &batch
 		}
 	}
+}
+
+func staleInput(input terminal.Input, now time.Time) bool {
+	if input.ReceivedAt.IsZero() || isQuitInput(input) {
+		return false
+	}
+	return now.Sub(input.ReceivedAt) > maxQueuedInputAge
+}
+
+func isQuitInput(input terminal.Input) bool {
+	return input.Mouse == nil && (input.Key == "Ctrl-c" || input.Key == "Ctrl-d")
 }
 
 func (a *app) isVimMode() bool {

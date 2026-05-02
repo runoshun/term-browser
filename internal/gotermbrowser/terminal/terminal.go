@@ -54,11 +54,12 @@ type HeaderState struct {
 }
 
 type Input struct {
-	Key      string
-	Mouse    *Mouse
-	Text     string
-	IsText   bool
-	IsResize bool
+	Key        string
+	Mouse      *Mouse
+	Text       string
+	IsText     bool
+	IsResize   bool
+	ReceivedAt time.Time
 }
 
 type Mouse struct {
@@ -226,7 +227,7 @@ func (s *Session) DetectCellSize(cell CellOption, timeout time.Duration) (*Measu
 	return measured, nil
 }
 
-func (s *Session) ReadInputs(out chan<- Input) {
+func (s *Session) ReadInputs(out chan Input) {
 	reader := bufio.NewReader(s.in)
 	for {
 		b, err := reader.ReadByte()
@@ -237,41 +238,62 @@ func (s *Session) ReadInputs(out chan<- Input) {
 		if b == 0x1b {
 			input, ok := readEscape(reader, s.in)
 			if ok {
-				out <- input
+				enqueueInput(out, input)
 			} else {
-				out <- Input{Key: "Escape"}
+				enqueueInput(out, Input{Key: "Escape"})
 			}
 			continue
 		}
 		switch b {
 		case 3:
-			out <- Input{Key: "Ctrl-c"}
+			enqueueInput(out, Input{Key: "Ctrl-c"})
 		case 4:
-			out <- Input{Key: "Ctrl-d"}
+			enqueueInput(out, Input{Key: "Ctrl-d"})
 		case 6:
-			out <- Input{Key: "Ctrl-f"}
+			enqueueInput(out, Input{Key: "Ctrl-f"})
 		case 2:
-			out <- Input{Key: "Ctrl-b"}
+			enqueueInput(out, Input{Key: "Ctrl-b"})
 		case 21:
-			out <- Input{Key: "Ctrl-u"}
+			enqueueInput(out, Input{Key: "Ctrl-u"})
 		case 13, 10:
-			out <- Input{Key: "Enter"}
+			enqueueInput(out, Input{Key: "Enter"})
 		case 127:
-			out <- Input{Key: "Backspace"}
+			enqueueInput(out, Input{Key: "Backspace"})
 		default:
 			if b < 0x20 {
 				continue
 			}
 			if b < utf8.RuneSelf {
-				out <- Input{Key: string(b), Text: string(b), IsText: true}
+				enqueueInput(out, Input{Key: string(b), Text: string(b), IsText: true})
 				continue
 			}
 			_ = reader.UnreadByte()
 			r, _, err := reader.ReadRune()
 			if err == nil {
-				out <- Input{Key: string(r), Text: string(r), IsText: true}
+				enqueueInput(out, Input{Key: string(r), Text: string(r), IsText: true})
 			}
 		}
+	}
+}
+
+func enqueueInput(out chan Input, input Input) {
+	input.ReceivedAt = time.Now()
+	if cap(out) == 0 {
+		out <- input
+		return
+	}
+	select {
+	case out <- input:
+		return
+	default:
+	}
+	select {
+	case <-out:
+	default:
+	}
+	select {
+	case out <- input:
+	default:
 	}
 }
 
