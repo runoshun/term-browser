@@ -109,9 +109,8 @@ func Run(argv []string, stdout, stderr io.Writer) error {
 	}
 	session := terminal.NewSession(os.Stdin, stdout, true)
 	interactive := shouldUseInteractive(options, session.IsTerminal())
-	altScreen := options.AltScreen && interactive && options.Display
 	if interactive {
-		if err := session.Start(altScreen); err != nil {
+		if err := session.Start(true); err != nil {
 			return err
 		}
 		defer session.Close()

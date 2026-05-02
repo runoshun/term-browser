@@ -16,7 +16,6 @@ type CellOption struct {
 }
 
 type Options struct {
-	AltScreen            bool
 	BrowserLaunchOptions map[string]any
 	BrowserPath          string
 	CDPURL               string
@@ -37,7 +36,6 @@ type Options struct {
 
 func DefaultOptions() Options {
 	return Options{
-		AltScreen:            true,
 		BrowserLaunchOptions: map[string]any{},
 		BrowserPath:          firstNonEmpty(os.Getenv("TERM_BROWSER_BROWSER_PATH"), os.Getenv("CHROME_PATH"), os.Getenv("PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH")),
 		CDPURL:               strings.TrimSpace(os.Getenv("TERM_BROWSER_CDP_URL")),
@@ -172,9 +170,6 @@ func ParseArgs(argv []string) (Options, error) {
 			}
 			options.Session = strings.TrimSpace(value)
 			index = next
-		case "--no-alt-screen":
-			options.AltScreen = false
-			index++
 		case "--no-display":
 			options.Display = false
 			index++
@@ -223,7 +218,6 @@ Options:
   --headful                  Launch a visible browser window instead of headless mode.
   --renderer <name>          auto, kitty, iterm2, block, braille, quadrant, or sixel.
   -s, --session <name>       Record CDP session metadata for external open commands. Default: default.
-  --no-alt-screen            Keep rendering in the current terminal buffer.
   --no-display
   -h, --help
 

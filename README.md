@@ -70,7 +70,6 @@ Useful flags:
   when possible.
 - `--session tb`: write CDP session metadata so another `term-browser` process
   can navigate the running tab. Defaults to `default`.
-- `--no-alt-screen`: keep rendering in the current terminal buffer.
 - `--no-display`: capture screenshots and print metadata only.
 
 ## Keyboard And Mouse Console
