@@ -1,5 +1,9 @@
 [tools]
 go = "1.24.13"
+pinact = "3.9.0"
+
+[env]
+PINACT_MIN_AGE = "7"
 
 [tasks.build]
 description = "Build the term-browser Go binary"
