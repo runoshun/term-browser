@@ -41,7 +41,6 @@ type Runtime struct {
 	ctx         context.Context
 	cwd         string
 	deviceScale float64
-	localServer *LocalServer
 	mu          sync.Mutex
 	navTimeout  time.Duration
 	viewportH   int
@@ -137,12 +136,9 @@ func (r *Runtime) TargetID() string {
 
 func (r *Runtime) Close() {
 	r.mu.Lock()
-	server := r.localServer
-	r.localServer = nil
 	cancel := r.cancel
 	r.cancel = nil
 	r.mu.Unlock()
-	_ = server.Close()
 	if cancel != nil {
 		cancel()
 	}
@@ -155,7 +151,6 @@ func (r *Runtime) Navigate(address string) error {
 	if err != nil {
 		return err
 	}
-	previous := r.localServer
 	ctx, cancel := context.WithTimeout(r.ctx, r.navTimeout)
 	defer cancel()
 	if err := chromedp.Run(ctx, chromedp.ActionFunc(func(ctx context.Context) error {
@@ -179,11 +174,8 @@ func (r *Runtime) Navigate(address string) error {
 			return ctx.Err()
 		}
 	})); err != nil {
-		_ = resolved.Server.Close()
 		return fmt.Errorf("navigation failed: %w", err)
 	}
-	r.localServer = resolved.Server
-	_ = previous.Close()
 	if err := r.applyZoomLocked(); err != nil {
 		return err
 	}
@@ -394,7 +386,7 @@ func (r *Runtime) history(expression string) error {
 }
 
 func (r *Runtime) applyZoomLocked() error {
-	expression := fmt.Sprintf(`document.documentElement.style.zoom = %q`, zoomString(r.zoom))
+	expression := fmt.Sprintf(`if (document.documentElement) document.documentElement.style.zoom = %q`, zoomString(r.zoom))
 	if err := chromedp.Run(r.ctx, chromedp.Evaluate(expression, nil)); err != nil {
 		return err
 	}

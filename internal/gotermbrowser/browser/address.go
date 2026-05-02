@@ -9,8 +9,7 @@ import (
 )
 
 type ResolvedAddress struct {
-	Server *LocalServer
-	URL    string
+	URL string
 }
 
 func ResolveAddress(input, cwd string) (ResolvedAddress, error) {
@@ -27,14 +26,7 @@ func ResolveAddress(input, cwd string) (ResolvedAddress, error) {
 		if err != nil {
 			return ResolvedAddress{}, err
 		}
-		server, err := ServeLocalDirectory(filepath.Dir(absolute))
-		if err != nil {
-			return ResolvedAddress{}, err
-		}
-		return ResolvedAddress{
-			Server: server,
-			URL:    server.Origin + "/" + url.PathEscape(filepath.Base(absolute)),
-		}, nil
+		return ResolvedAddress{URL: (&url.URL{Scheme: "file", Path: absolute}).String()}, nil
 	}
 	if hasScheme(trimmed) {
 		return ResolvedAddress{URL: trimmed}, nil

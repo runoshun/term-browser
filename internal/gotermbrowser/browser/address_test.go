@@ -1,6 +1,7 @@
 package browser
 
 import (
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -37,6 +38,22 @@ func TestResolveAddressSearchAndScheme(t *testing.T) {
 	}
 	if resolved.URL != "https://example.com" {
 		t.Fatalf("unexpected scheme URL: %s", resolved.URL)
+	}
+}
+
+func TestResolveAddressLocalFileUsesFileURL(t *testing.T) {
+	dir := t.TempDir()
+	file := filepath.Join(dir, "demo page.html")
+	if err := os.WriteFile(file, []byte("<h1>demo</h1>"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	resolved, err := ResolveAddress("demo page.html", dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := (&url.URL{Scheme: "file", Path: file}).String()
+	if resolved.URL != want {
+		t.Fatalf("unexpected local file URL: got %q, want %q", resolved.URL, want)
 	}
 }
 

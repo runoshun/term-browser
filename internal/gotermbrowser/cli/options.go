@@ -43,7 +43,7 @@ func DefaultOptions() Options {
 		DeviceScaleFactor:    1,
 		Display:              true,
 		Headless:             true,
-		Interval:             5 * time.Second,
+		Interval:             time.Second,
 		ProfileDir:           firstNonEmpty(os.Getenv("TERM_BROWSER_PROFILE_DIR"), "~/.local/share/term-browser/profiles/default"),
 		Renderer:             "auto",
 		Session:              defaultSession(),
@@ -204,7 +204,7 @@ func Usage() string {
   term-browser cdp-url [--session <name>]
 
 Options:
-  --interval <seconds>       Refresh interval. Default: 5.
+  --interval <seconds>       Refresh interval. Default: 1.
   --frames <count>           Number of frames to render. Default: 0 (forever).
   --cols <count>             Override terminal columns.
   --rows <count>             Override terminal rows.

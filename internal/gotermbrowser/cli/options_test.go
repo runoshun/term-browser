@@ -3,11 +3,12 @@ package cli
 import (
 	"bytes"
 	"testing"
+	"time"
 )
 
 func TestParseArgsSmoke(t *testing.T) {
 	options, err := ParseArgs([]string{
-		"examples/demo.html",
+		"demo/demo-start.html",
 		"--frames", "1",
 		"--no-display",
 		"--cols", "80",
@@ -19,7 +20,7 @@ func TestParseArgsSmoke(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if options.Target != "examples/demo.html" || options.Frames != 1 || options.Display {
+	if options.Target != "demo/demo-start.html" || options.Frames != 1 || options.Display {
 		t.Fatalf("unexpected core options: %+v", options)
 	}
 	if options.Cols != 80 || options.Rows != 24 || options.Renderer != "braille" {
@@ -34,6 +35,13 @@ func TestDefaultProfileDir(t *testing.T) {
 	options := DefaultOptions()
 	if options.ProfileDir != "~/.local/share/term-browser/profiles/default" {
 		t.Fatalf("unexpected default profile dir: %s", options.ProfileDir)
+	}
+}
+
+func TestDefaultInterval(t *testing.T) {
+	options := DefaultOptions()
+	if options.Interval != time.Second {
+		t.Fatalf("unexpected default interval: %s", options.Interval)
 	}
 }
 
