@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Term Browser Demo Start</title>
+    <style>
+      :root {
+        color-scheme: light;
+        font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+        color: #142033;
+        background: #f3f6fb;
+      }
+      body {
+        margin: 0;
+      }
+      header {
+        min-height: 520px;
+        padding: 56px;
+        background: #142033;
+        color: #f8fafc;
+      }
+      main {
+        max-width: 860px;
+        padding: 48px 56px 96px;
+      }
+      h1 {
+        max-width: 760px;
+        margin: 0 0 24px;
+        font-size: 56px;
+        line-height: 1.04;
+      }
+      p {
+        max-width: 720px;
+        font-size: 21px;
+        line-height: 1.55;
+      }
+      label {
+        display: block;
+        margin: 34px 0 12px;
+        color: #9bd8ff;
+        font-size: 15px;
+        font-weight: 800;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+      }
+      input {
+        box-sizing: border-box;
+        width: min(760px, 100%);
+        height: 82px;
+        border: 0;
+        border-radius: 8px;
+        padding: 0 26px;
+        font: inherit;
+        font-size: 30px;
+        color: #102033;
+        background: #ffffff;
+        outline: 4px solid transparent;
+      }
+      input:focus {
+        outline-color: #6cc9ff;
+      }
+      .counter-panel {
+        width: min(720px, 100%);
+        box-sizing: border-box;
+        margin: 0 0 30px;
+        padding: 32px;
+        border-radius: 8px;
+        background: #ffffff;
+        box-shadow: 0 1px 3px rgba(15, 23, 42, 0.12);
+      }
+      .counter-title {
+        margin: 0 0 18px;
+        color: #142033;
+        font-size: 26px;
+        font-weight: 800;
+      }
+      .counter-row {
+        display: flex;
+        align-items: stretch;
+        gap: 18px;
+      }
+      button {
+        min-width: 280px;
+        min-height: 132px;
+        border: 0;
+        border-radius: 8px;
+        background: #1f6feb;
+        color: #ffffff;
+        font-size: 34px;
+        font-weight: 800;
+        line-height: 1.18;
+        cursor: pointer;
+      }
+      .count {
+        display: grid;
+        min-width: 170px;
+        border: 4px solid #1f6feb;
+        border-radius: 8px;
+        place-items: center;
+        color: #1f6feb;
+        font-size: 68px;
+        font-weight: 900;
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <h1>Terminal browsing, with real page input.</h1>
+      <p>Type into a web form, scroll through page content, then click a large button and watch the page respond.</p>
+      <label for="demo-input">Try typing here</label>
+      <input id="demo-input" placeholder="Type a search phrase">
+    </header>
+    <main>
+      <div class="counter-panel">
+        <p class="counter-title">Mouse click counter</p>
+        <div class="counter-row">
+          <button id="counter-button" type="button">Click me</button>
+          <div id="counter-value" class="count" aria-live="polite">0</div>
+        </div>
+      </div>
+      <p>term-browser renders Chromium into the terminal while preserving familiar shell workflows. This local page is included with the repository so the demo is repeatable and free of third-party content.</p>
+      <p>Scroll down to keep the terminal status bar visible while the rendered page moves.</p>
+    </main>
+    <script>
+      const button = document.getElementById("counter-button");
+      const value = document.getElementById("counter-value");
+      let count = 0;
+
+      button.addEventListener("click", () => {
+        count += 1;
+        value.textContent = String(count);
+      });
+    </script>
+  </body>
+</html>

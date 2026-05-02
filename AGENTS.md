@@ -9,7 +9,7 @@ This is a Go CLI project for a terminal browser backed by Chromium CDP.
 - `internal/gotermbrowser/cli/`: argument parsing, command dispatch, sessions, and input handling.
 - `internal/gotermbrowser/renderers/`: terminal renderers for kitty, iTerm2, and ANSI text modes.
 - `internal/gotermbrowser/terminal/`: TTY raw mode, mouse tracking, layout, header/footer UI, and input parsing.
-- `examples/`: local demo pages used for smoke tests.
+- `demo/`: README demo page and generated GIF assets.
 - `.github/workflows/`: CI and release automation.
 
 Tests live next to the code as `*_test.go` files.
@@ -21,7 +21,7 @@ Tests live next to the code as `*_test.go` files.
 - `go build -o dist/term-browser ./cmd/term-browser`: build the CLI.
 - `mise run build`: build using the repository task.
 - `mise run install`: build and install to `~/.local/bin/term-browser`.
-- `go run ./cmd/term-browser examples/demo.html --frames 1 --no-display`: smoke-test browser launch and capture.
+- `go run ./cmd/term-browser demo/demo-start.html --frames 1 --no-display`: smoke-test browser launch and capture.
 
 Chromium smoke tests may need a separate `--profile-dir` if your default profile is already in use.
 

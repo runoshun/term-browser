@@ -1,47 +1,64 @@
 # term-browser
 
-Tiny terminal browser experiment. The CLI opens a page with Chromium through
-chromedp/CDP, captures PNG screenshots, and renders them directly in the
-terminal with kitty graphics, iTerm2 inline images, or ANSI text renderers.
+Browse real web pages from your terminal without leaving your shell workflow.
+`term-browser` gives you an interactive page view for quick lookups, local HTML
+previews, and command-driven navigation from scripts or another terminal pane.
+
+## Features
+
+- Web page display in the terminal.
+- Keyboard input into page forms.
+- Mouse scrolling and clicking.
+- Basic TUI controls for navigation, address editing, and quitting.
+- CLI control for AI agents and interoperability with Playwright CLI.
+
+## Demo
+
+![term-browser demo](demo/demo.gif)
 
 ## Requirements
 
-- Go 1.24.13.
 - A Chromium or Chrome executable. The browser is discovered from
   `--browser-path`, `TERM_BROWSER_BROWSER_PATH`, `CHROME_PATH`,
   `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH`, common system paths, or a local
   Playwright browser cache.
+- For high-resolution terminal rendering with the kitty renderer, use a
+  terminal that supports the kitty image protocol, such as kitty, Ghostty, or
+  WezTerm.
 
 ## Install
+
+Download a prebuilt binary from the
+[GitHub Releases page](https://github.com/runoshun/term-browser/releases), or
+install from source with Go:
 
 ```bash
 go install github.com/runoshun/term-browser/cmd/term-browser@latest
 ```
 
+`go install` requires Go 1.24.13 or newer.
+
 ## Usage
 
 ```bash
 term-browser <url-or-html-file> [options]
-term-browser open [--session <name>] <url>
-term-browser cdp-url [--session <name>]
 ```
 
 Useful flags:
 
-- `--interval 5`: seconds between refreshes.
+- `--interval 1`: seconds between refreshes. This is the default.
 - `--frames 3`: render a fixed number of frames.
 - `--cols 100 --rows 30`: override terminal size detection.
 - `--cell auto`: query the terminal text area size and derive CSS pixels per
   terminal cell, falling back to 10x20 if the terminal does not answer. Use
   `--cell 10x20` to force a value.
-- `--dpr 2`: render the page with a higher Chromium device scale factor for
-  sharper screenshots on HiDPI terminals.
+- `--dpr 2`: improve page sharpness on HiDPI terminals.
 - `--profile-dir ~/.local/share/term-browser/profiles/default`: use a
   persistent browser profile for cookies, local storage, and login state across
   launches. This is the default.
 - `--browser-path /path/to/chrome`: use an explicit Chromium/Chrome executable.
-- `--cdp-url http://127.0.0.1:9222`: connect to an already running Chrome with
-  remote debugging enabled.
+- `--cdp-url http://127.0.0.1:9222`: use an already running browser instead of
+  launching a new one.
 - `--browser-launch-options '{"args":["--lang=ja-JP"]}'`: pass extra Chromium
   launch flags. `args` are appended.
 - `--headful`: launch a visible browser window instead of headless mode. This
@@ -49,9 +66,9 @@ Useful flags:
 - `--renderer auto|kitty|iterm2|block|quadrant|braille`: choose output
   renderer. `auto` detects kitty/ghostty, including the current tmux client
   when possible.
-- `--session tb`: write CDP session metadata so another `term-browser` process
-  can navigate the running tab. Defaults to `default`.
-- `--no-display`: capture screenshots and print metadata only.
+- `--session tb`: name the running browser session for external commands.
+  Defaults to `default`.
+- `--no-display`: run without drawing the page in the terminal.
 
 ## Keyboard And Mouse Console
 
@@ -85,10 +102,19 @@ keyboard and mouse console:
 - `R`: reload the page.
 - `?`: show the key summary.
 
-Local HTML files are served through a temporary `127.0.0.1` HTTP server instead
-of `file://`, so local files and remote URLs use the same browser path.
+Local HTML files can be opened directly, which is useful for previewing
+generated pages and small demos from the shell.
 
-## External Open
+## External Control
+
+`term-browser` can be controlled from another terminal or automation tool while
+it is running. Use this to open a URL from a script, an editor command, or an AI
+agent without restarting the terminal browser.
+
+```bash
+term-browser open [--session <name>] <url>
+term-browser cdp-url [--session <name>]
+```
 
 Start a session. If `--session` is omitted, the session name is `default`:
 
@@ -96,34 +122,31 @@ Start a session. If `--session` is omitted, the session name is `default`:
 term-browser https://example.com
 ```
 
-Then navigate that running tab from another terminal:
+Navigate that running tab from another terminal:
 
 ```bash
 term-browser open https://openai.com
 ```
 
-Print the running session's CDP endpoint for tools such as `playwright-cli`:
+Print an attach URL for tools such as `playwright-cli`:
 
 ```bash
 playwright-cli attach --cdp="$(term-browser cdp-url)"
 ```
 
-Session metadata is stored under `$XDG_STATE_HOME/term-browser/sessions`, or
-`~/.local/state/term-browser/sessions` when `XDG_STATE_HOME` is unset. The
-metadata stores the process id, CDP endpoint, and target id; `open` attaches to
-that target over CDP and sends `Page.navigate`. If the recorded process is gone,
-the stale session file is removed.
+Named sessions let you keep separate browser targets for different tasks. If
+`--session` is omitted, external commands use the `default` session.
 
 ## Renderer Support
 
-| Renderer   | Status        | Notes                                      |
-| ---------- | ------------- | ------------------------------------------ |
-| `kitty`    | Supported     | Emits kitty graphics protocol PNG chunks. |
-| `iterm2`   | Supported     | Emits iTerm2 inline image escape output.  |
-| `block`    | Supported     | ANSI truecolor half-block output.         |
-| `quadrant` | Supported     | ANSI quadrant-character output.           |
-| `braille`  | Supported     | ANSI braille-character output.            |
-| `sixel`    | Not supported | Fails early with an explicit error.       |
+| Renderer   | Status        | Notes                                         |
+| ---------- | ------------- | --------------------------------------------- |
+| `kitty`    | Supported     | Tested with kitty image protocol terminals.   |
+| `iterm2`   | Experimental  | Implemented, but not yet manually verified.   |
+| `block`    | Supported     | ANSI truecolor half-block output.            |
+| `quadrant` | Supported     | ANSI quadrant-character output.              |
+| `braille`  | Supported     | ANSI braille-character output.               |
+| `sixel`    | Not supported | Fails early with an explicit error.          |
 
 When running inside tmux, `auto` checks the current tmux client's outer terminal
 name, so kitty and ghostty should select the kitty renderer automatically in
