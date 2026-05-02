@@ -8,7 +8,7 @@ import (
 func TestParseArgsSmoke(t *testing.T) {
 	options, err := ParseArgs([]string{
 		"examples/demo.html",
-		"--once",
+		"--frames", "1",
 		"--no-display",
 		"--cols", "80",
 		"--rows", "24",
@@ -44,7 +44,7 @@ func TestShouldUseInteractiveRespectsFrameBound(t *testing.T) {
 	}
 	options.Frames = 1
 	if shouldUseInteractive(options, true) {
-		t.Fatal("expected --once/--frames runs to exit instead of waiting for input")
+		t.Fatal("expected --frames runs to exit instead of waiting for input")
 	}
 	options.Frames = 0
 	options.Display = false
@@ -127,6 +127,17 @@ func TestParseArgsSupportsCDPURL(t *testing.T) {
 	}
 	if options.CDPEndpoint() != "ws://127.0.0.1:9222/devtools/browser/abc" {
 		t.Fatalf("unexpected CDP endpoint: %s", options.CDPEndpoint())
+	}
+}
+
+func TestParseArgsSupportsBrowserLaunchOptions(t *testing.T) {
+	options, err := ParseArgs([]string{"https://example.com", "--browser-launch-options", `{"args":["--lang=ja-JP","--disable-gpu"]}`})
+	if err != nil {
+		t.Fatal(err)
+	}
+	args, ok := options.BrowserLaunchOptions["args"].([]any)
+	if !ok || len(args) != 2 {
+		t.Fatalf("unexpected browser launch options: %+v", options.BrowserLaunchOptions)
 	}
 }
 

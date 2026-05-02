@@ -49,7 +49,6 @@ term-browser cdp-port [--session <name>]
 Useful flags:
 
 - `--interval 5`: seconds between refreshes.
-- `--once`: render one frame and exit.
 - `--frames 3`: render a fixed number of frames.
 - `--cols 100 --rows 30`: override terminal size detection.
 - `--cell auto`: query the terminal text area size and derive CSS pixels per
@@ -63,6 +62,8 @@ Useful flags:
 - `--browser-path /path/to/chrome`: use an explicit Chromium/Chrome executable.
 - `--cdp-url http://127.0.0.1:9222` or `--cdp-port 9222`: connect to an
   already running Chrome with remote debugging enabled.
+- `--browser-launch-options '{"args":["--lang=ja-JP"]}'`: pass extra Chromium
+  launch flags. `args` are appended.
 - `--headful`: launch a visible browser window instead of headless mode. This
   requires a desktop/display environment.
 - `--renderer auto|kitty|iterm2|block|quadrant|braille`: choose output
@@ -168,9 +169,9 @@ If tmux cannot report the outer terminal, use `--renderer kitty` explicitly.
 Renderer output can be captured without a TTY:
 
 ```bash
-term-browser examples/demo.html --once --renderer kitty > .term-browser/kitty.out
-term-browser examples/demo.html --once --renderer iterm2 > .term-browser/iterm2.out
-term-browser examples/demo.html --once --renderer block --cols 40 --rows 12 > .term-browser/block.out
+term-browser examples/demo.html --frames 1 --renderer kitty > .term-browser/kitty.out
+term-browser examples/demo.html --frames 1 --renderer iterm2 > .term-browser/iterm2.out
+term-browser examples/demo.html --frames 1 --renderer block --cols 40 --rows 12 > .term-browser/block.out
 ```
 
 ## Smoke Test
@@ -181,7 +182,7 @@ go vet ./...
 go test ./...
 mise run build
 go run ./cmd/term-browser --help
-go run ./cmd/term-browser examples/demo.html --once --no-display
+go run ./cmd/term-browser examples/demo.html --frames 1 --no-display
 go run ./cmd/term-browser examples/demo.html --frames 2 --interval 1 --no-display
 ```
 

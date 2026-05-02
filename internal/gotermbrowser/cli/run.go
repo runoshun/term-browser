@@ -80,12 +80,13 @@ func Run(argv []string, stdout, stderr io.Writer) error {
 		launchCDPPort = port
 	}
 	runtime, err := browser.New(browser.Options{
-		BrowserPath:       options.BrowserPath,
-		CDPPort:           launchCDPPort,
-		CDPURL:            options.CDPEndpoint(),
-		DeviceScaleFactor: options.DeviceScaleFactor,
-		Headless:          options.Headless,
-		ProfileDir:        options.ProfileDir,
+		BrowserLaunchOptions: options.BrowserLaunchOptions,
+		BrowserPath:          options.BrowserPath,
+		CDPPort:              launchCDPPort,
+		CDPURL:               options.CDPEndpoint(),
+		DeviceScaleFactor:    options.DeviceScaleFactor,
+		Headless:             options.Headless,
+		ProfileDir:           options.ProfileDir,
 	})
 	if err != nil {
 		return err

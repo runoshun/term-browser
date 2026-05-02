@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"encoding/json"
 	"fmt"
 	"os"
 	"strconv"
@@ -15,39 +16,41 @@ type CellOption struct {
 }
 
 type Options struct {
-	AltScreen         bool
-	BrowserPath       string
-	CDPPort           int
-	CDPURL            string
-	Cell              CellOption
-	Cols              int
-	DeviceScaleFactor float64
-	Display           bool
-	Frames            int
-	Headless          bool
-	Help              bool
-	Interval          time.Duration
-	ProfileDir        string
-	Renderer          string
-	Rows              int
-	Session           string
-	Target            string
+	AltScreen            bool
+	BrowserLaunchOptions map[string]any
+	BrowserPath          string
+	CDPPort              int
+	CDPURL               string
+	Cell                 CellOption
+	Cols                 int
+	DeviceScaleFactor    float64
+	Display              bool
+	Frames               int
+	Headless             bool
+	Help                 bool
+	Interval             time.Duration
+	ProfileDir           string
+	Renderer             string
+	Rows                 int
+	Session              string
+	Target               string
 }
 
 func DefaultOptions() Options {
 	return Options{
-		AltScreen:         true,
-		BrowserPath:       firstNonEmpty(os.Getenv("TERM_BROWSER_BROWSER_PATH"), os.Getenv("CHROME_PATH"), os.Getenv("PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH")),
-		CDPPort:           positiveIntFromEnv("TERM_BROWSER_CDP_PORT", 0),
-		CDPURL:            strings.TrimSpace(os.Getenv("TERM_BROWSER_CDP_URL")),
-		Cell:              CellOption{Mode: "auto", Width: 10, Height: 20},
-		DeviceScaleFactor: 1,
-		Display:           true,
-		Headless:          true,
-		Interval:          5 * time.Second,
-		ProfileDir:        firstNonEmpty(os.Getenv("TERM_BROWSER_PROFILE_DIR"), "~/.local/share/term-browser/profiles/default"),
-		Renderer:          "auto",
-		Session:           defaultSession(),
+		AltScreen:            true,
+		BrowserLaunchOptions: map[string]any{},
+		BrowserPath:          firstNonEmpty(os.Getenv("TERM_BROWSER_BROWSER_PATH"), os.Getenv("CHROME_PATH"), os.Getenv("PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH")),
+		CDPPort:              positiveIntFromEnv("TERM_BROWSER_CDP_PORT", 0),
+		CDPURL:               strings.TrimSpace(os.Getenv("TERM_BROWSER_CDP_URL")),
+		Cell:                 CellOption{Mode: "auto", Width: 10, Height: 20},
+		DeviceScaleFactor:    1,
+		Display:              true,
+		Headless:             true,
+		Interval:             5 * time.Second,
+		ProfileDir:           firstNonEmpty(os.Getenv("TERM_BROWSER_PROFILE_DIR"), "~/.local/share/term-browser/profiles/default"),
+		Renderer:             "auto",
+		Session:              defaultSession(),
 	}
 }
 
@@ -81,9 +84,6 @@ func ParseArgs(argv []string) (Options, error) {
 			}
 			options.Frames = count
 			index = next
-		case "--once":
-			options.Frames = 1
-			index++
 		case "--cols":
 			value, next, err := readValue(argv, index, arg)
 			if err != nil {
@@ -155,6 +155,18 @@ func ParseArgs(argv []string) (Options, error) {
 				return options, err
 			}
 			index = next
+		case "--browser-launch-options":
+			value, next, err := readValue(argv, index, arg)
+			if err != nil {
+				return options, err
+			}
+			if err := json.Unmarshal([]byte(value), &options.BrowserLaunchOptions); err != nil {
+				return options, fmt.Errorf("%s must be a JSON object: %w", arg, err)
+			}
+			if options.BrowserLaunchOptions == nil {
+				return options, fmt.Errorf("%s must be a JSON object", arg)
+			}
+			index = next
 		case "--headful":
 			options.Headless = false
 			index++
@@ -218,7 +230,6 @@ func Usage() string {
 Options:
   --interval <seconds>       Refresh interval. Default: 5.
   --frames <count>           Number of frames to render. Default: 0 (forever).
-  --once                     Render one frame and exit.
   --cols <count>             Override terminal columns.
   --rows <count>             Override terminal rows.
   --cell <width>x<height>    Terminal cell size in CSS pixels. Default: auto.
@@ -227,6 +238,8 @@ Options:
   --browser-path <path>      Use an explicit Chromium/Chrome executable.
   --cdp-url <url>            Connect to a running Chrome CDP endpoint.
   --cdp-port <port>          Connect to a running Chrome on 127.0.0.1:<port>.
+  --browser-launch-options <json>
+                             Extra Chromium launch options as JSON. "args" are appended.
   --headful                  Launch a visible browser window instead of headless mode.
   --renderer <name>          auto, kitty, iterm2, block, braille, quadrant, or sixel.
   -s, --session <name>       Record CDP session metadata for external open commands. Default: default.
